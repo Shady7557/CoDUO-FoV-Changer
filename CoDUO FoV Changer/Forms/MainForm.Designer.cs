@@ -76,10 +76,15 @@ namespace CoDUO_FoV_Changer
             this.SessionTimeLabel = new System.Windows.Forms.Label();
             this.GameTimeCountLabel = new System.Windows.Forms.Label();
             this.selectedProcessLabel = new System.Windows.Forms.Label();
+            this.WidescreenGroupBox = new System.Windows.Forms.GroupBox();
+            this.FovOnlyRadio = new System.Windows.Forms.RadioButton();
+            this.FovAdsRadio = new System.Windows.Forms.RadioButton();
+            this.FullWidescreenRadio = new System.Windows.Forms.RadioButton();
             this.rcStrip.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.FoVNumeric)).BeginInit();
             this.FoVMenuStrip.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.CoDPictureBox)).BeginInit();
+            this.WidescreenGroupBox.SuspendLayout();
             this.SuspendLayout();
             // 
             // StartGameButton
@@ -227,7 +232,7 @@ namespace CoDUO_FoV_Changer
             this.ToolStripMenuItem1,
             this.serverBrowserToolStripMenuItem,
             this.ExitToolStripMenuItem});
-            this.FoVMenuStrip.Location = new System.Drawing.Point(0, 192);
+            this.FoVMenuStrip.Location = new System.Drawing.Point(0, 279);
             this.FoVMenuStrip.Name = "FoVMenuStrip";
             this.FoVMenuStrip.Size = new System.Drawing.Size(420, 24);
             this.FoVMenuStrip.TabIndex = 68;
@@ -313,7 +318,7 @@ namespace CoDUO_FoV_Changer
             this.StatusLabel.AutoSize = true;
             this.StatusLabel.Font = new System.Drawing.Font("Consolas", 8.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.StatusLabel.ForeColor = System.Drawing.Color.Orange;
-            this.StatusLabel.Location = new System.Drawing.Point(9, 175);
+            this.StatusLabel.Location = new System.Drawing.Point(9, 262);
             this.StatusLabel.Name = "StatusLabel";
             this.StatusLabel.Size = new System.Drawing.Size(121, 13);
             this.StatusLabel.TabIndex = 69;
@@ -419,7 +424,7 @@ namespace CoDUO_FoV_Changer
             this.AdminLaunchButton.Font = new System.Drawing.Font("Consolas", 8.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.AdminLaunchButton.ForeColor = System.Drawing.Color.Black;
             this.AdminLaunchButton.ImageAlign = System.Drawing.ContentAlignment.BottomLeft;
-            this.AdminLaunchButton.Location = new System.Drawing.Point(10, 151);
+            this.AdminLaunchButton.Location = new System.Drawing.Point(10, 238);
             this.AdminLaunchButton.Name = "AdminLaunchButton";
             this.AdminLaunchButton.Size = new System.Drawing.Size(272, 21);
             this.AdminLaunchButton.TabIndex = 76;
@@ -441,7 +446,7 @@ namespace CoDUO_FoV_Changer
             this.GamePIDBox.Font = new System.Drawing.Font("Consolas", 8.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.GamePIDBox.ForeColor = System.Drawing.Color.Black;
             this.GamePIDBox.FormattingEnabled = true;
-            this.GamePIDBox.Location = new System.Drawing.Point(303, 167);
+            this.GamePIDBox.Location = new System.Drawing.Point(303, 254);
             this.GamePIDBox.Name = "GamePIDBox";
             this.GamePIDBox.Size = new System.Drawing.Size(116, 21);
             this.GamePIDBox.TabIndex = 75;
@@ -486,18 +491,79 @@ namespace CoDUO_FoV_Changer
             this.selectedProcessLabel.BackColor = System.Drawing.Color.Transparent;
             this.selectedProcessLabel.Font = new System.Drawing.Font("Consolas", 8.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.selectedProcessLabel.ForeColor = System.Drawing.Color.Black;
-            this.selectedProcessLabel.Location = new System.Drawing.Point(300, 151);
+            this.selectedProcessLabel.Location = new System.Drawing.Point(300, 238);
             this.selectedProcessLabel.Name = "selectedProcessLabel";
             this.selectedProcessLabel.Size = new System.Drawing.Size(109, 13);
             this.selectedProcessLabel.TabIndex = 80;
             this.selectedProcessLabel.Text = "Selected Process:";
-            // 
+            //
+            // WidescreenGroupBox
+            //
+            this.WidescreenGroupBox.BackColor = System.Drawing.Color.Transparent;
+            this.WidescreenGroupBox.Controls.Add(this.FovOnlyRadio);
+            this.WidescreenGroupBox.Controls.Add(this.FovAdsRadio);
+            this.WidescreenGroupBox.Controls.Add(this.FullWidescreenRadio);
+            this.WidescreenGroupBox.Font = new System.Drawing.Font("Consolas", 8.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.WidescreenGroupBox.ForeColor = System.Drawing.Color.Black;
+            this.WidescreenGroupBox.Location = new System.Drawing.Point(10, 146);
+            this.WidescreenGroupBox.Name = "WidescreenGroupBox";
+            this.WidescreenGroupBox.Size = new System.Drawing.Size(285, 86);
+            this.WidescreenGroupBox.TabIndex = 81;
+            this.WidescreenGroupBox.TabStop = false;
+            this.WidescreenGroupBox.Text = "Widescreen mode";
+            //
+            // FovOnlyRadio
+            //
+            this.FovOnlyRadio.AutoSize = true;
+            this.FovOnlyRadio.BackColor = System.Drawing.Color.Transparent;
+            this.FovOnlyRadio.ForeColor = System.Drawing.Color.Black;
+            this.FovOnlyRadio.Location = new System.Drawing.Point(8, 16);
+            this.FovOnlyRadio.Name = "FovOnlyRadio";
+            this.FovOnlyRadio.Size = new System.Drawing.Size(70, 17);
+            this.FovOnlyRadio.TabIndex = 82;
+            this.FovOnlyRadio.Text = "FOV only";
+            this.FovOnlyRadio.UseVisualStyleBackColor = false;
+            this.FovOnlyRadio.CheckedChanged += new System.EventHandler(this.FovOnlyRadio_CheckedChanged);
+            this.FovOnlyRadio.Click += new System.EventHandler(this.FovOnlyRadio_Click);
+            //
+            // FovAdsRadio
+            //
+            this.FovAdsRadio.AutoSize = true;
+            this.FovAdsRadio.BackColor = System.Drawing.Color.Transparent;
+            this.FovAdsRadio.ForeColor = System.Drawing.Color.Black;
+            this.FovAdsRadio.Location = new System.Drawing.Point(8, 38);
+            this.FovAdsRadio.Name = "FovAdsRadio";
+            this.FovAdsRadio.Size = new System.Drawing.Size(195, 17);
+            this.FovAdsRadio.TabIndex = 83;
+            this.FovAdsRadio.Text = "FOV + ADS (installs plugin)";
+            this.toolTip1.SetToolTip(this.FovAdsRadio, "Corrects aim-down-sights FOV using the bundled CoDUO-YAP plugin.");
+            this.FovAdsRadio.UseVisualStyleBackColor = false;
+            this.FovAdsRadio.CheckedChanged += new System.EventHandler(this.FovAdsRadio_CheckedChanged);
+            this.FovAdsRadio.Click += new System.EventHandler(this.FovAdsRadio_Click);
+            //
+            // FullWidescreenRadio
+            //
+            this.FullWidescreenRadio.AutoSize = true;
+            this.FullWidescreenRadio.BackColor = System.Drawing.Color.Transparent;
+            this.FullWidescreenRadio.ForeColor = System.Drawing.Color.Black;
+            this.FullWidescreenRadio.Location = new System.Drawing.Point(8, 60);
+            this.FullWidescreenRadio.Name = "FullWidescreenRadio";
+            this.FullWidescreenRadio.Size = new System.Drawing.Size(235, 17);
+            this.FullWidescreenRadio.TabIndex = 84;
+            this.FullWidescreenRadio.Text = "Full widescreen (installs plugin)";
+            this.toolTip1.SetToolTip(this.FullWidescreenRadio, "Corrects ADS FOV and fixes HUD/menu stretching using the bundled CoDUO-YAP plugin" +
+        ".");
+            this.FullWidescreenRadio.UseVisualStyleBackColor = false;
+            this.FullWidescreenRadio.CheckedChanged += new System.EventHandler(this.FullWidescreenRadio_CheckedChanged);
+            this.FullWidescreenRadio.Click += new System.EventHandler(this.FullWidescreenRadio_Click);
+            //
             // MainForm
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.BackColor = System.Drawing.Color.DimGray;
-            this.ClientSize = new System.Drawing.Size(420, 216);
+            this.ClientSize = new System.Drawing.Size(420, 303);
+            this.Controls.Add(this.WidescreenGroupBox);
             this.Controls.Add(this.selectedProcessLabel);
             this.Controls.Add(this.GameTimeCountLabel);
             this.Controls.Add(this.SessionTimeLabel);
@@ -531,6 +597,8 @@ namespace CoDUO_FoV_Changer
             this.FoVMenuStrip.ResumeLayout(false);
             this.FoVMenuStrip.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)(this.CoDPictureBox)).EndInit();
+            this.WidescreenGroupBox.ResumeLayout(false);
+            this.WidescreenGroupBox.PerformLayout();
             this.ResumeLayout(false);
             this.PerformLayout();
 
@@ -581,6 +649,10 @@ namespace CoDUO_FoV_Changer
         private ToolStripMenuItem languageToolStripMenuItem;
         private ToolStripMenuItem serverBrowserToolStripMenuItem;
         internal Label selectedProcessLabel;
+        internal GroupBox WidescreenGroupBox;
+        internal RadioButton FovOnlyRadio;
+        internal RadioButton FovAdsRadio;
+        internal RadioButton FullWidescreenRadio;
     }
 }
 

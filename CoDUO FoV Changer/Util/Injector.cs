@@ -1,4 +1,4 @@
-﻿using CurtLog;
+﻿using CoDUO_FoV_Changer.Util;
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -63,10 +63,9 @@ namespace CoDUO_FoV_Changer
             {
                 return Inject((uint)processId, dllPath) ? DllInjectionResult.Success : DllInjectionResult.InjectionFailed; 
             }
-            catch(Exception ex)
+            catch (Exception ex)
             {
-                Console.WriteLine(ex.ToString());
-                Log.WriteLine(ex.ToString());
+                AppErrors.Log("Injecting DLL into process " + processId, ex);
 
                 return DllInjectionResult.InjectionFailed;
             }

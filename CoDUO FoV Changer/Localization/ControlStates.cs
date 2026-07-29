@@ -7,7 +7,9 @@ namespace Localization
     {
         NotRunning = 0,
         Success = 1,
-        RequiresElevation = 2
+        RequiresElevation = 2,
+        YAPDetected = 3,
+        RestartRequired = 4
     }
 
     /// <summary>

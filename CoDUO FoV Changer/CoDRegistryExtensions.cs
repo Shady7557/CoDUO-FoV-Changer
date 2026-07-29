@@ -1,5 +1,5 @@
 ﻿using CoDUO_FoV_Changer;
-using CurtLog;
+using CoDUO_FoV_Changer.Util;
 using Microsoft.Win32;
 using System;
 using System.Text;
@@ -50,10 +50,9 @@ namespace CoDRegistryExtensions
                 SetRegistryValue(valueName, value, virtualStore, vCod);
                 return true;
             }
-            catch(Exception ex)
+            catch (Exception ex)
             {
-                Console.WriteLine(ex.ToString());
-                Log.WriteLine(ex.ToString());
+                AppErrors.Log("Setting registry value " + valueName, ex);
                 return false;
             }
         }

@@ -55,5 +55,10 @@ namespace CoDUO_FoV_Changer
         {
             Process.Start("https://cod.pm/faq#f42e");
         }
+
+        private void yapCreditLinkLabel_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
+        {
+            Process.Start("https://github.com/Clippy95/CoDUO-YAP");
+        }
     }
 }

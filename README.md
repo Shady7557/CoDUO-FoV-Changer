@@ -38,6 +38,18 @@ Official Download Link can be found under [Releases](https://github.com/Shady755
 Lastly, if you enjoy Call of Duty: United Offensive's multiplayer, you may be interested in my map archive. This map archive contains hundreds of custom, user-made maps. Many of these are now very hard to find online and a centralized repository for these maps is increasingly necessary. Find it here:
 [CoDUO Map Archive](https://github.com/Shady7557/CoDUO-Map-Archive)
 
+# Widescreen Modes and Alt-Tab Fix
+The FOV changer offers three widescreen modes, selectable from the main window:
+- **FOV only**: sets the in-game FOV directly. Adds no files to the game folder.
+- **FOV + ADS (installs plugin)**: corrects both the regular FOV and the aim-down-sights FOV. Call of Duty: United Offensive only.
+- **Full widescreen (installs plugin)**: adds HUD and menu unstretching on top of FOV + ADS. Call of Duty: United Offensive only.
+
+FOV + ADS, Full widescreen, and the HUD unstretching are powered by a bundled, quieted fork of [CoDUO-YAP](https://github.com/Clippy95/CoDUO-YAP) by Clippy95 (GPLv3). The fork's modified source will be published alongside releases, as required by the GPLv3. See [Releases](https://github.com/Shady7557/CoDUO-FoV-Changer/releases/latest).
+
+Some community servers running PunkBuster may flag the plugin's ddraw.dll as a proxy; use FOV only mode on those servers.
+
+The app also applies a native alt-tab fix so the game window does not stay on top after you alt-tab out. It is on by default and can be turned off in Advanced Settings.
+
 # License
 ```
            DO WHAT THE FUCK YOU WANT TO PUBLIC LICENSE

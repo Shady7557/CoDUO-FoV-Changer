@@ -1,4 +1,5 @@
-﻿using CurtLog;
+﻿using CoDUO_FoV_Changer.Util;
+using CurtLog;
 using ShadyPool;
 using StringExtension;
 using System;
@@ -23,6 +24,9 @@ namespace CoDUO_FoV_Changer
             CoDUOSP,
             CoDUOMP
         }
+
+        // YAP is a United Offensive plugin, so vCoD configs never get the widescreen cvars.
+        private static readonly GameType[] WidescreenGameTypes = { GameType.CoDUOSP, GameType.CoDUOMP };
 
         public static bool ConfigFileExists(GameType gameType) => File.Exists(GetConfigPath(gameType));
 
@@ -176,6 +180,111 @@ namespace CoDUO_FoV_Changer
         }
 
         /// <summary>
+        /// Updates a specific value inside the game config, appending the key when the config does not already carry it.
+        /// Does nothing when the config file does not exist; the game itself owns creating it.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"></exception>
+        public static void SetOrAddConfigValue(string configKey, string configValue, GameType gameType)
+        {
+            if (string.IsNullOrWhiteSpace(configKey))
+                throw new ArgumentNullException(nameof(configKey));
+
+            if (string.IsNullOrWhiteSpace(configValue))
+                throw new ArgumentNullException(nameof(configValue));
+
+            if (!ConfigFileExists(gameType))
+                return;
+
+            var cfgLines = GetGameConfigByLines(gameType);
+
+            var sb = Pool.Get<StringBuilder>();
+            try
+            {
+                if (!configValue.StartsWith("\"") && !configValue.EndsWith("\""))
+                    configValue = sb.Clear().Append("\"").Append(configValue).Append("\"").ToString();
+
+                // Trailing space, otherwise cg_fixedAspect swallows the cg_fixedAspectFOV lines.
+                var toMatch = sb.Clear().Append("seta ").Append(configKey).Append(" ").ToString();
+
+                var found = false;
+
+                sb.Clear();
+
+                for (int i = 0; i < cfgLines.Length; i++)
+                {
+                    var line = cfgLines[i];
+
+                    if (line.StartsWith(toMatch))
+                    {
+                        found = true;
+
+                        sb
+                            .Append(toMatch)
+                            .Append(configValue)
+                            .Append(Environment.NewLine);
+                    }
+                    else sb
+                            .Append(line)
+                            .Append(Environment.NewLine);
+                }
+
+                if (!found)
+                    sb
+                        .Append(toMatch)
+                        .Append(configValue)
+                        .Append(Environment.NewLine);
+
+                if (sb.Length > 1)
+                    sb.Length--; // trim newline.
+
+                WriteGameConfig(Settings.Instance.BaseGamePath, sb.ToString(), gameType);
+
+            }
+            finally { Pool.Free(ref sb); }
+
+        }
+
+        /// <summary>
+        /// Writes the three archived cvars the YAP plugin reads for the given widescreen mode into both United Offensive configs.
+        /// The plugin defaults all three to 1, and the game rewrites its configs on exit, so every mode is written out in full.
+        /// </summary>
+        /// <returns>false when Windows refused a write, which elevation can clear. Every other failure is logged and swallowed.</returns>
+        public static bool WriteWidescreenCvars(WidescreenMode mode)
+        {
+            // The user never picked a mode, so a legacy config keeps whatever it already has.
+            if (mode == WidescreenMode.Unset)
+                return true;
+
+            var fixedAspectFov = mode == WidescreenMode.FovOnly ? "0" : "1";
+            var fixedAspect = mode == WidescreenMode.FullWidescreen ? "1" : "0";
+
+            var writable = true;
+
+            for (int i = 0; i < WidescreenGameTypes.Length; i++)
+            {
+                var gameType = WidescreenGameTypes[i];
+
+                try
+                {
+                    SetOrAddConfigValue("cg_fixedAspectFOV", fixedAspectFov, gameType);
+                    SetOrAddConfigValue("cg_fixedAspectFOV_fixads", fixedAspectFov, gameType);
+                    SetOrAddConfigValue("cg_fixedAspect", fixedAspect, gameType);
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    AppErrors.Log($"{nameof(WriteWidescreenCvars)}: {GetConfigPath(gameType)} is not writable", ex);
+                    writable = false;
+                }
+                catch (Exception ex)
+                {
+                    AppErrors.Log("Writing widescreen cvars for " + gameType, ex);
+                }
+            }
+
+            return writable;
+        }
+
+        /// <summary>
         /// Grabs a specific value from the game config.
         /// </summary>
         /// <param name="configKey"></param>
@@ -252,8 +361,7 @@ namespace CoDUO_FoV_Changer
                 try { WriteGameConfig(Settings.Instance.BaseGamePath, sb.ToString(), gameType); }
                 catch (Exception ex)
                 {
-                    Console.WriteLine(ex.ToString());
-                    Log.WriteLine(ex.ToString());
+                    AppErrors.Log("Writing launch parameters to config for " + gameType, ex);
                 }
 
             }

@@ -2,6 +2,7 @@
 using System.Runtime.InteropServices;
 using System;
 using System.Linq;
+using CoDUO_FoV_Changer.Util;
 using CurtLog;
 using ProcessExtensions;
 //This wasn't written by me (Shady), and quite frankly I can't remember who did but I'm pretty sure it's fairly generic at this point
@@ -97,8 +98,7 @@ namespace ReadWriteMemory
                 try { tempProc = Process.GetProcessById(Process.Id) ?? Process; } //hacky workaround for modules not being detected
                 catch (Exception ex)
                 {
-                    Log.WriteLine(ex.ToString());
-                    Console.WriteLine(ex.ToString());
+                    AppErrors.Log("Getting process by ID for module lookup", ex);
                     tempProc = Process;
                 }
 
@@ -130,8 +130,7 @@ namespace ReadWriteMemory
                     }
                     catch (Exception ex)
                     {
-                        Log.WriteLine(ex.ToString());
-                        Console.WriteLine(ex.ToString());
+                        AppErrors.Log("Reading module name while searching for " + dllname, ex);
                     }
                 }
 
@@ -139,8 +138,7 @@ namespace ReadWriteMemory
             }
             catch (Exception ex)
             {
-                Log.WriteLine(ex.ToString());
-                Console.WriteLine(ex.ToString());
+                AppErrors.Log("Getting DLL image address for " + dllname, ex);
             }
 
             return 0;

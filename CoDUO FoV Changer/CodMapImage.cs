@@ -1,5 +1,4 @@
 ﻿using CoDUO_FoV_Changer.Util;
-using CurtLog;
 using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
@@ -105,10 +104,9 @@ namespace CoDUO_FoV_Changer
 
                 NoImgCache = JsonConvert.DeserializeObject<NoImageCache>(txt);
             }
-            catch(Exception ex) 
+            catch (Exception ex)
             {
-                Log.WriteLine(ex.ToString());
-                Console.WriteLine(ex.ToString());
+                AppErrors.Log("Loading no-image cache from " + _noImgCachePath, ex);
             }
 
             if (NoImgCache is null)
@@ -155,8 +153,7 @@ namespace CoDUO_FoV_Changer
             }
             catch (Exception ex)
             {
-                Log.WriteLine(ex.ToString());
-                Console.WriteLine(ex.ToString());
+                AppErrors.Log("Downloading map image from " + url, ex);
             }
             return null;
         }
@@ -216,10 +213,9 @@ namespace CoDUO_FoV_Changer
                     using (var fs = new FileStream(imgPath, FileMode.Open, FileAccess.Read))
                         image = Image.FromStream(fs);
                 }
-                catch(Exception ex)
+                catch (Exception ex)
                 {
-                    Console.WriteLine(ex.ToString());
-                    Log.WriteLine(ex.ToString());
+                    AppErrors.Log("Reading cached map image from " + imgPath, ex);
                 }
 
                 fileExistedAndValid = image != null;
@@ -280,8 +276,7 @@ namespace CoDUO_FoV_Changer
                     }
                     catch (Exception ex)
                     {
-                        Console.WriteLine(ex.ToString());
-                        Log.WriteLine(ex.ToString());
+                        AppErrors.Log("Saving map image to " + imgPath, ex);
                     }
                 
 

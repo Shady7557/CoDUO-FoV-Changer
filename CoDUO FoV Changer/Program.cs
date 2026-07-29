@@ -5,12 +5,12 @@ using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using System.IO.MemoryMappedFiles;
 using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace CoDUO_FoV_Changer
@@ -19,8 +19,14 @@ namespace CoDUO_FoV_Changer
     {
         private const string MUTEX_NAME = nameof(CoDUO_FoV_Changer) + "_SingleInstanceMutex";
 
-        public const string MEMORY_MAPPED_NAME = nameof(CoDUO_FoV_Changer) + "_SingleInstanceMemoryMappedFile";
-        public const int MEMORY_MAPPED_SIZE = 1024;
+        /// <summary>
+        /// Named event a second instance raises to ask the running one to show itself.
+        /// </summary>
+        /// <remarks>
+        /// This replaced a shared memory byte that the running instance polled four times a second for its whole
+        /// life. An auto-reset event wakes the listener the moment it is set and costs nothing while idle.
+        /// </remarks>
+        public const string MAXIMIZE_SIGNAL_NAME = nameof(CoDUO_FoV_Changer) + "_MaximizeSignal";
 
         private static bool? _isElevated;
         public static bool IsElevated
@@ -35,15 +41,10 @@ namespace CoDUO_FoV_Changer
                     } //unclear if this will ever throw an exception, but it's better to be safe, aye?
                     catch (Exception ex)
                     {
-                        try
-                        {
-                            EmergencyLogger.WriteException(ex);
-                        }
-                        finally
-                        {
-                            _isElevated = null;
-                            Console.WriteLine(ex.ToString());
-                        }
+                        // Cleared before the log write so a failing logger cannot leave a stale value cached.
+                        _isElevated = null;
+
+                        AppErrors.Log("Reading the elevation state of the current process", ex);
                     }
                 }
                 return _isElevated ?? false;
@@ -62,8 +63,7 @@ namespace CoDUO_FoV_Changer
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine(ex.ToString());
-                    EmergencyLogger.WriteException(ex);
+                    AppErrors.Log("Reading the SID of the current user", ex);
                 }
 
                 return _currentUserSID;
@@ -161,6 +161,8 @@ namespace CoDUO_FoV_Changer
                     if (!logInit)
                         return;
 
+                    InstallGlobalExceptionLogging();
+
                     var lm = LocalizationManager.CreateInstance();
 
                     lm.EnsureDefaultLocalizationFiles();
@@ -180,6 +182,43 @@ namespace CoDUO_FoV_Changer
             }
 
 
+        }
+
+        /// <summary>
+        /// Sends exceptions that no local catch handled to the log.
+        /// </summary>
+        /// <remarks>
+        /// Both sinks only write; neither changes what the app does after a throw. A throw on a
+        /// ThreadPool.QueueUserWorkItem thread, such as the one ListenForMaximizeSignal holds open, ends the
+        /// process with nothing written down. A throw inside a Task that nobody awaits is dropped just as
+        /// quietly. UI thread throws still reach the WinForms dialog, since Application.ThreadException is left
+        /// unhooked on purpose; hooking it would replace that dialog and hide the failure from the user.
+        /// </remarks>
+        private static void InstallGlobalExceptionLogging()
+        {
+            AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+                LogUnhandled(nameof(AppDomain.UnhandledException), e.ExceptionObject as Exception);
+
+            TaskScheduler.UnobservedTaskException += (s, e) =>
+            {
+                LogUnhandled(nameof(TaskScheduler.UnobservedTaskException), e.Exception);
+                e.SetObserved();
+            };
+        }
+
+        private static void LogUnhandled(string source, Exception ex)
+        {
+            var text = source + ": " + (ex?.ToString() ?? "no exception object was supplied");
+
+            Console.WriteLine(text);
+
+            try { Log.WriteLine(text); }
+            catch
+            {
+                // Reaching here usually means the logger is the thing that broke.
+                if (ex != null)
+                    EmergencyLogger.WriteException(ex);
+            }
         }
 
         // The code below is used to try and resolve assemblies from the app's 'Resources' if necessary.
@@ -260,11 +299,11 @@ namespace CoDUO_FoV_Changer
         {
             try
             {
-                using (var mmf = MemoryMappedFile.OpenExisting(MEMORY_MAPPED_NAME))
-                using (var accessor = mmf.CreateViewAccessor())
-                {
-                    accessor.Write(0, (byte)1); // Write a signal byte to indicate a subsequent instance
-                }
+                // TryOpenExisting rather than a plain open: the running instance owns the event, and if it has
+                // already gone away there is nothing to raise and nothing worth logging.
+                if (EventWaitHandle.TryOpenExisting(MAXIMIZE_SIGNAL_NAME, out var signal))
+                    using (signal)
+                        signal.Set();
             }
             catch (Exception ex)
             {

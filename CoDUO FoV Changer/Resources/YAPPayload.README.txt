@@ -1,0 +1,85 @@
+YAPPayload.zip regeneration
+===========================
+
+The zip ships as embedded resource CoDUO_FoV_Changer.Resources.YAPPayload.zip.
+Util\YAPDeployer.cs unpacks it into the game folder and matches entries by name,
+so every entry name is a path relative to the game folder and has to keep the
+forward slashes and the casing below:
+
+  ddraw.dll                            <fork>\Release\ddraw.dll
+  menuwide/hud.json                    <fork>\gameroot\menuwide\hud.json
+  menuwide/blackscreens.json           <fork>\gameroot\menuwide\blackscreens.json
+  menuwide/_hudelem_shaders.json       <fork>\gameroot\menuwide\_hudelem_shaders.json
+  uo/ui/options_sound.menu             <fork>\gameroot\uo\ui\options_sound.menu
+  YAP_raw/gfx/reticle/side_skinny.tga  <fork>\gameroot\YAP_raw\gfx\reticle\side_skinny.tga
+  YAP_LICENSE.txt                      <fork>\LICENSE
+  YAP_SOURCE.txt                       written by the script below
+
+<fork> is the CoDUO-YAP fork checkout, D:\Users\Ren\Documents\CoDUO-YAP-Fork when
+this was written. Build the fork in Release before repacking; the zip carries the
+binary, not a build step.
+
+Adding or renaming an entry means updating the PayloadFiles list in
+Util\YAPDeployer.cs, which drives uninstall.
+
+Regenerate (PowerShell 5.1 or 7, $fork and $repo are the only lines to adjust):
+
+    $ErrorActionPreference = 'Stop'
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+    $fork  = 'D:\Users\Ren\Documents\CoDUO-YAP-Fork'
+    $repo  = 'D:\Users\Ren\Documents\CoDUO-FoV-Changer\CoDUO FoV Changer'
+    $stage = Join-Path $env:TEMP 'yap-payload-stage'
+    $zip   = Join-Path $repo 'Resources\YAPPayload.zip'
+
+    if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+    New-Item -ItemType Directory -Path $stage | Out-Null
+
+    $sourceTxt = Join-Path $stage 'YAP_SOURCE.txt'
+    Set-Content -Path $sourceTxt -Encoding utf8 -Value @(
+        'This ddraw.dll is a quieted fork of CoDUO-YAP by Clippy95 (GPLv3).',
+        'Upstream source: https://github.com/Clippy95/CoDUO-YAP',
+        "Fork source: published alongside CoDUO FoV Changer releases (see the app's About dialog / README)."
+    )
+
+    $licenseTxt = Join-Path $stage 'YAP_LICENSE.txt'
+    Copy-Item (Join-Path $fork 'LICENSE') $licenseTxt
+
+    $entries = [ordered]@{
+        'ddraw.dll'                           = Join-Path $fork 'Release\ddraw.dll'
+        'menuwide/hud.json'                   = Join-Path $fork 'gameroot\menuwide\hud.json'
+        'menuwide/blackscreens.json'          = Join-Path $fork 'gameroot\menuwide\blackscreens.json'
+        'menuwide/_hudelem_shaders.json'      = Join-Path $fork 'gameroot\menuwide\_hudelem_shaders.json'
+        'uo/ui/options_sound.menu'            = Join-Path $fork 'gameroot\uo\ui\options_sound.menu'
+        'YAP_raw/gfx/reticle/side_skinny.tga' = Join-Path $fork 'gameroot\YAP_raw\gfx\reticle\side_skinny.tga'
+        'YAP_LICENSE.txt'                     = $licenseTxt
+        'YAP_SOURCE.txt'                      = $sourceTxt
+    }
+
+    foreach ($src in $entries.Values) {
+        if (-not (Test-Path -PathType Leaf $src)) { throw "missing source file: $src" }
+    }
+
+    if (Test-Path $zip) { Remove-Item -Force $zip }
+
+    $archive = [System.IO.Compression.ZipFile]::Open($zip, 'Create')
+    try {
+        foreach ($name in $entries.Keys) {
+            [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $entries[$name], $name, 'Optimal')
+        }
+    }
+    finally { $archive.Dispose() }
+
+    Remove-Item -Recurse -Force $stage
+
+Entry names are written out one by one rather than zipping a folder, so the
+layout does not depend on how the staging directory happens to look on disk.
+
+Check the result:
+
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $a = [System.IO.Compression.ZipFile]::OpenRead("$repo\Resources\YAPPayload.zip")
+    $a.Entries | Select-Object FullName, Length
+    $a.Dispose()
+
+Expect the 8 entries listed above, in that order.

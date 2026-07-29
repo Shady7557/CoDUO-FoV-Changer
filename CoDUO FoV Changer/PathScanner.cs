@@ -1,4 +1,5 @@
 ﻿using CoDRegistryExtensions;
+using CoDUO_FoV_Changer.Util;
 using CurtLog;
 using Microsoft.Win32;
 using ProcessExtensions;
@@ -99,8 +100,7 @@ namespace CoDUO_FoV_Changer
             }
             catch (Exception ex)
             {
-                Console.WriteLine(ex.ToString());
-                Log.WriteLine(ex.ToString());
+                AppErrors.Log("Reading candidate game paths from registry subkey " + subKey, ex);
             }
 
             return paths;
@@ -126,16 +126,14 @@ namespace CoDUO_FoV_Changer
                     }
                     catch(Exception ex)
                     {
-                        Console.WriteLine(ex.ToString());
-                        Log.WriteLine(ex.ToString());
+                        AppErrors.Log("Getting the executable path of running process " + processName, ex);
                     }
                 }
 
             }
             catch (Exception ex)
             {
-                Console.WriteLine(ex.ToString());
-                Log.WriteLine(ex.ToString());
+                AppErrors.Log("Checking the known game process names for a running game", ex);
             }
 
             try
@@ -157,15 +155,13 @@ namespace CoDUO_FoV_Changer
                     }
                     catch(Exception ex)
                     {
-                        Console.WriteLine(ex.ToString());
-                        Log.WriteLine(ex.ToString());
+                        AppErrors.Log("Reading the window title or executable path of a running process", ex);
                     }
                 }
             }
             catch (Exception ex)
             {
-                Console.WriteLine(ex.ToString());
-                Log.WriteLine(ex.ToString());
+                AppErrors.Log("Searching running processes for the United Offensive multiplayer window", ex);
             }
 
             try
@@ -184,15 +180,13 @@ namespace CoDUO_FoV_Changer
                         }
                         catch (Exception ex)
                         {
-                            Console.WriteLine(ex.ToString());
-                            Log.WriteLine(ex.ToString());
+                            AppErrors.Log("Matching a file in the startup folder against the game executable names", ex);
                         }
                     }
             }
             catch (Exception ex)
             {
-                Console.WriteLine(ex.ToString());
-                Log.WriteLine(ex.ToString());
+                AppErrors.Log("Listing the files in the startup folder", ex);
             }
 
             try
@@ -216,10 +210,9 @@ namespace CoDUO_FoV_Changer
             }
             catch (Exception ex)
             {
-                Console.WriteLine(ex.ToString());
-                Log.WriteLine(ex.ToString());
+                AppErrors.Log("Reading InstallPath from the Call of Duty registry keys", ex);
             }
-      
+
 
             var paths1 = GetPotentialPathsFromSubkey(@"Software\Classes\VirtualStore\MACHINE\SOFTWARE\NVIDIA Corporation\Global\NVTweak\NvCplAppNamesStored", Registry.CurrentUser);
             var paths2 = GetPotentialPathsFromSubkey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\FeatureUsage\AppSwitched", Registry.CurrentUser);

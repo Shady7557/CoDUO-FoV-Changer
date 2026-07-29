@@ -1,4 +1,4 @@
-﻿using CurtLog;
+﻿using CoDUO_FoV_Changer.Util;
 using Newtonsoft.Json;
 using ShadyPool;
 using System;
@@ -8,6 +8,18 @@ using System.Text;
 
 namespace CoDUO_FoV_Changer
 {
+    public enum WidescreenMode
+    {
+        /// <summary>The user has never chosen a widescreen mode.</summary>
+        Unset = 0,
+        /// <summary>The app pre-scales cg_fov itself.</summary>
+        FovOnly = 1,
+        /// <summary>The YAP plugin corrects FOV and ADS.</summary>
+        FovAds = 2,
+        /// <summary>FovAds plus HUD unstretch.</summary>
+        FullWidescreen = 3
+    }
+
     internal class Settings
     {
         // This is a JSON class that is the same as OldSettings.cs, but updated to use JSON:
@@ -222,6 +234,27 @@ namespace CoDUO_FoV_Changer
             set { SetConfigField(ref _useSteamOverlay, value); }
         }
 
+        private WidescreenMode _widescreenMode;
+        public WidescreenMode WidescreenMode
+        {
+            get { return _widescreenMode; }
+            set { SetConfigField(ref _widescreenMode, value); }
+        }
+
+        private bool _altTabFix;
+        public bool AltTabFix
+        {
+            get { return _altTabFix; }
+            set { SetConfigField(ref _altTabFix, value); }
+        }
+
+        private bool _yapInstalledByApp;
+        public bool YAPInstalledByApp
+        {
+            get { return _yapInstalledByApp; }
+            set { SetConfigField(ref _yapInstalledByApp, value); }
+        }
+
         private string _selectedCultureCode;
         public string SelectedCultureCode
         {
@@ -249,7 +282,7 @@ namespace CoDUO_FoV_Changer
             }
             catch (Exception ex)
             {
-                Log.WriteLine($"Failed to create {nameof(applicationDataDirectory)} ({applicationDataDirectory}){Environment.NewLine}{ex}");
+                AppErrors.Log($"Failed to create {nameof(applicationDataDirectory)} ({applicationDataDirectory})", ex);
             }
 
 
@@ -341,6 +374,9 @@ namespace CoDUO_FoV_Changer
             _gameExes = new List<string>();
             _favoriteServers = new List<FavoriteServer>();
             _useSteamOverlay = true;
+            _widescreenMode = WidescreenMode.Unset;
+            _altTabFix = true;
+            _yapInstalledByApp = false;
         }
 
         public static Settings Instance { get { return instance; } }

@@ -3,7 +3,6 @@ using System.Drawing;
 using System.Windows.Forms;
 using System.IO;
 using System.Diagnostics;
-using CurtLog;
 using CoDRegistryExtensions;
 using CoDUO_FoV_Changer.Util;
 using CoDUO_FoV_Changer.Forms;
@@ -43,8 +42,7 @@ namespace CoDUO_FoV_Changer
             try { Process.Start(settings.BaseGamePath); }
             catch (Exception ex)
             {
-                Log.WriteLine("An error happened while trying to browse local game files:");
-                Log.WriteLine(ex.ToString());
+                AppErrors.Log("Browsing local game files", ex);
             }
         }
 
@@ -94,14 +92,12 @@ namespace CoDUO_FoV_Changer
             }
             catch (System.ComponentModel.Win32Exception win32ex) when (win32ex.NativeErrorCode == 1223)
             {
-                Log.WriteLine("User canceled UAC prompt (" + win32ex.Message + " )");
+                AppErrors.Log("User canceled UAC prompt for hotkeys elevation", win32ex);
                 return;
             }
             catch (Exception ex)
             {
-                Log.WriteLine("Failed to start hotkeys form: " + ex.Message);
-                Log.WriteLine(ex.ToString());
-                LocalizedMessageBox.ShowError(StringKeys.ErrorFailedHotkeysForm, ex.Message);
+                AppErrors.Report(StringKeys.ErrorFailedHotkeysForm, "Opening the hotkeys form, or relaunching elevated to open it", ex, ex.Message);
                 return;
             }
 
@@ -144,15 +140,12 @@ namespace CoDUO_FoV_Changer
             }
             catch (System.ComponentModel.Win32Exception win32ex) when (win32ex.NativeErrorCode == 1223)
             {
-                Log.WriteLine("User canceled UAC prompt (" + win32ex.Message + " )");
+                AppErrors.Log("User canceled UAC prompt for CD key manager elevation", win32ex);
                 return;
             }
             catch (Exception ex)
             {
-                Log.WriteLine("Failed to start cd key manager form: " + ex.Message);
-                Log.WriteLine(ex.ToString());
-                Console.WriteLine(ex.ToString());
-                LocalizedMessageBox.ShowError(StringKeys.ErrorFailedCDKeyForm, ex.Message);
+                AppErrors.Report(StringKeys.ErrorFailedCDKeyForm, "Opening the CD key manager, or relaunching elevated to open it", ex, ex.Message);
                 return;
             }
 

@@ -1,7 +1,6 @@
 ﻿using CoDUO_FoV_Changer.Util;
 using CoDUO_FoV_Changer.Forms;
 using Localization;
-using CurtLog;
 using ProcessExtensions;
 using ShadyPool;
 using StringExtension;
@@ -62,8 +61,7 @@ namespace CoDUO_FoV_Changer
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine(ex.ToString());
-                    Log.WriteLine(ex.ToString());
+                    AppErrors.Log("Checking Steam before launch", ex);
                 }
 
 
@@ -100,15 +98,16 @@ namespace CoDUO_FoV_Changer
                 }
                 catch (Exception ex)
                 {
-                    Console.Write(ex.ToString());
-                    Log.WriteLine(ex.ToString());
+                    AppErrors.Log("Ensuring Steam overlay for process " + gameProc.Id, ex);
                 }
             }
             catch (Exception ex)
             {
-                Console.WriteLine(ex.ToString());
-                LocalizedMessageBox.ShowError(StringKeys.ErrorFailedToStartGame, ex.Message);
-                Log.WriteLine("Failed to start process game process:" + Environment.NewLine + ex.ToString());
+                AppErrors.Report(StringKeys.ErrorFailedToStartGame, "Launching the game executable", ex, ex.Message);
+
+                // Falling through to Success told every caller the game had started, including the ones that
+                // then wait on a process that never existed.
+                return StartStatus.GenericFailure;
             }
 
             return StartStatus.Success;

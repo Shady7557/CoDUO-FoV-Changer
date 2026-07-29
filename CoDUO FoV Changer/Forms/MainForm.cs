@@ -14,7 +14,6 @@ using ShadyPool;
 using ProcessExtensions;
 using TimerExtensions;
 using System.Threading;
-using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
 using CoDUO_FoV_Changer.Util;
 using StringExtension;
@@ -36,6 +35,17 @@ namespace CoDUO_FoV_Changer
         public Memory MemorySelection { get; private set; }
 
         private TimeSpan _lastGameTimeSpan;
+
+        // GameTracker_Tick accrues on a threadpool thread and the close path accrues on the UI thread, so the
+        // read of _lastGameTimeSpan and the write that follows it have to be one step.
+        private readonly object _gameTimeLock = new object();
+
+        // TimerEx.Every hands back a handle. Drop it and the timer keeps firing until the process dies.
+        private TimerEx.RepeatingTimer _memoryTimer;
+
+        // Wakes the maximize listener so it can leave its wait when the form closes.
+        private readonly ManualResetEvent _maximizeListenerShutdown = new ManualResetEvent(false);
+
         private DateTime _lastHotkey;
         private DateTime _lastUpdateCheck;
 
@@ -55,10 +65,15 @@ namespace CoDUO_FoV_Changer
 
         public decimal RealFov => FoVNumeric.Value;
 
+        // Scaled in every mode, unlike CgFov, which carries the raw value once the plugin owns the correction.
+        public float ScaledCgFov => (float)FovCalculator.CalculateCgFov((double)RealFov, GetGameAspectRatio());
+
         private int DesktopHeight => ScreenUtil.GetPrimaryDisplayResolution().Height;
         private int DesktopWidth => ScreenUtil.GetPrimaryDisplayResolution().Width;
 
         public bool IsCheckingForUpdates { get; private set; } = false;
+
+        public bool IsYAPDetected { get; private set; } = false;
 
         public MainForm()
         {
@@ -89,29 +104,38 @@ namespace CoDUO_FoV_Changer
         //But it works perfectly.
         private void ListenForMaximizeSignal()
         {
-            ThreadPool.QueueUserWorkItem(_ =>
+            // A dedicated thread, not the threadpool: this one blocks for the life of the app, and a pool thread
+            // that never returns forces the pool to grow a replacement. IsBackground keeps it from holding up exit.
+            var listener = new Thread(() =>
             {
-                using (var mmf = MemoryMappedFile.CreateOrOpen(Program.MEMORY_MAPPED_NAME, Program.MEMORY_MAPPED_SIZE))
+                try
                 {
-                    while (true)
+                    using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, Program.MAXIMIZE_SIGNAL_NAME))
                     {
+                        // Index 0 is a second instance asking for the window; index 1 is this form closing.
+                        var handles = new WaitHandle[] { signal, _maximizeListenerShutdown };
 
-                        using (var accessor = mmf.CreateViewAccessor())
+                        while (WaitHandle.WaitAny(handles) == 0)
                         {
-                            if (accessor.ReadByte(0) == 1)
-                            {
-                                BeginInvoke((MethodInvoker)delegate { UnminimizeFromTray(); });
+                            if (IsDisposed || Disposing || !IsHandleCreated)
+                                return;
 
-                                // Clear the byte
-                                accessor.Write(0, (byte)0);
-                            }
+                            BeginInvoke((MethodInvoker)delegate { UnminimizeFromTray(); });
                         }
-
-
-                        Thread.Sleep(250); // Polling interval
                     }
                 }
-            });
+                catch (Exception ex)
+                {
+                    // Nothing outside this catches, and an escaping exception on a background thread ends the process.
+                    AppErrors.Log("Watching for a second instance asking for this window", ex);
+                }
+            })
+            {
+                IsBackground = true,
+                Name = "MaximizeSignalListener"
+            };
+
+            listener.Start();
         }
 
         private void UpdateStartGameButtonText(string gameProcName)
@@ -158,8 +182,7 @@ namespace CoDUO_FoV_Changer
                 try { icon = Icon.ExtractAssociatedIcon(exePath); }
                 catch (Exception ex)
                 {
-                    Log.WriteLine(ex.ToString());
-                    Console.WriteLine(ex.ToString());
+                    AppErrors.Log($"Reading the icon out of {exePath} for the start game menu", ex);
                 }
 
                 var image = icon != null ? icon.ToBitmap() : Properties.Resources.CoD1_UO_icon;
@@ -206,8 +229,7 @@ namespace CoDUO_FoV_Changer
                 try { icon = Icon.ExtractAssociatedIcon(exePath); }
                 catch (Exception ex)
                 {
-                    Log.WriteLine(ex.ToString());
-                    Console.WriteLine(ex.ToString());
+                    AppErrors.Log($"Reading the icon out of {exePath} for the favorite server {displayName}", ex);
                 }
 
                 var image = icon != null ? icon.ToBitmap() : Properties.Resources.CoD1_UO_icon;
@@ -248,6 +270,10 @@ namespace CoDUO_FoV_Changer
             {
                 watch.Restart();
 
+                // First thing in Load: background work below can fail and try to raise a dialog, and the hop has
+                // to be ready before it does.
+                LocalizedMessageBox.CaptureUIContext();
+
                 Text = Application.ProductName;
                 LaunchParametersTB.Text = settings.CommandLine;
                 checkBoxDesktopRes.Checked = settings.UseDesktopRes;
@@ -274,10 +300,12 @@ namespace CoDUO_FoV_Changer
                     }
                 }
 
+                if (basePathExists)
+                {
+                    IsYAPDetected = DetectYAP();
+                    ApplyYAPMode(GetEffectiveMode() == null);
+                }
 
-              
-
-             
                 // Set the button to launch the last selected favorite server, if one was selected.
                 // Else, set it to the selected executable.
                 if (!string.IsNullOrWhiteSpace(settings?.SelectedFavoriteServer))
@@ -380,8 +408,7 @@ namespace CoDUO_FoV_Changer
                             try { scannedPath = PathScanner.ScanForGamePath(); }
                             catch (Exception ex)
                             {
-                                Console.WriteLine(ex.ToString());
-                                Log.WriteLine(ex.ToString());
+                                AppErrors.Log("Scanning the disk for the game install path", ex);
                             }
 
                             var finalPath = string.Empty;
@@ -398,11 +425,20 @@ namespace CoDUO_FoV_Changer
                             }
                             else
                             {
-                                ipDialog.Description = LocalizationManager.L(StringKeys.UILocateInstallDir);
+                                // FolderBrowserDialog is COM backed and this body runs on a threadpool thread, which
+                                // is MTA. Opening it there builds COM wrappers owned by an apartment that ends with
+                                // the task, which is the same class of failure that the WMI query used to cause.
+                                var cancelled = false;
 
-                                if (ipDialog.ShowDialog() == DialogResult.Cancel)
+                                Invoke((MethodInvoker)delegate
                                 {
-                                    Application.Exit();
+                                    ipDialog.Description = LocalizationManager.L(StringKeys.UILocateInstallDir);
+                                    cancelled = ipDialog.ShowDialog() == DialogResult.Cancel;
+                                });
+
+                                if (cancelled)
+                                {
+                                    BeginInvoke((MethodInvoker)delegate { Application.Exit(); });
                                     return;
                                 }
 
@@ -431,15 +467,17 @@ namespace CoDUO_FoV_Changer
                             if (File.Exists(exePath))
                                 settings.SelectedExecutable = settings.GameExes[0];
 
-                            BeginInvoke((MethodInvoker)delegate 
+                            BeginInvoke((MethodInvoker)delegate
                             {
                                 UpdateStartGameButtonText(settings.SelectedExecutable);
                             });
+
+                            IsYAPDetected = DetectYAP();
+                            ApplyYAPMode(GetEffectiveMode() == null);
                         }
                         catch (Exception ex)
                         {
-                            LocalizedMessageBox.ShowError(StringKeys.ErrorGenericError, ex.Message);
-                            Log.WriteLine("An exception happened on Install Path code:" + Environment.NewLine + ex.ToString());
+                            AppErrors.Report(StringKeys.ErrorGenericError, "Setting up the game install path on first run", ex, ex.Message);
                         }
                     });
                 }
@@ -453,12 +491,14 @@ namespace CoDUO_FoV_Changer
                 SetFoVNumeric(settings.FoV);
 
                 MinimizeCheckBox.Checked = settings.MinimizeToTray;
-              
+
+                SyncWidescreenRadios();
+                ApplyWidescreenGating(IsUOContext()); //ProccessChecker would otherwise leave the radios enabled for its first 1.5s
 
                 if (settings.TrackGameTime) AccessGameTimeLabel();
                 else ToggleGameTracking(false);
 
-                TimerEx.Every(3f, MemoryTimer_Tick);
+                _memoryTimer = TimerEx.Every(3f, MemoryTimer_Tick);
 
                 UpdateButton.Visible = IsDev;
 
@@ -552,6 +592,12 @@ namespace CoDUO_FoV_Changer
             {
                 var forceStartArgs = string.Empty;
 
+                // YAP only ships for UO, and Unset means the user never chose a mode: neither case gets cvars.
+                // Without the plugin in the folder nothing reads these, so a plain FOV-only user gets no dead seta lines or args.
+                var seedWidescreenCvars = settings.WidescreenMode != WidescreenMode.Unset
+                    && settings.SelectedExecutable.Contains("coduo", StringComparison.OrdinalIgnoreCase)
+                    && YAPDeployer.IsInstalled(settings.BaseGamePath);
+
                 var sb = Pool.Get<StringBuilder>();
 
                 try
@@ -565,6 +611,16 @@ namespace CoDUO_FoV_Changer
                            .Append(" +set r_customheight ")
                            .Append(DesktopHeight);
 
+                    // A config that has never seen these cvars gets them off the command line instead.
+                    if (seedWidescreenCvars)
+                        sb
+                           .Append(" +set cg_fixedAspectFOV ")
+                           .Append(settings.WidescreenMode == WidescreenMode.FovOnly ? "0" : "1")
+                           .Append(" +set cg_fixedAspectFOV_fixads ")
+                           .Append(settings.WidescreenMode == WidescreenMode.FovOnly ? "0" : "1")
+                           .Append(" +set cg_fixedAspect ")
+                           .Append(settings.WidescreenMode == WidescreenMode.FullWidescreen ? "1" : "0");
+
 
                     if (!string.IsNullOrWhiteSpace(settings.SelectedFavoriteServer))
                         sb.Append(" +connect ").Append(settings.SelectedFavoriteServer);
@@ -577,7 +633,10 @@ namespace CoDUO_FoV_Changer
                 }
                 finally { Pool.Free(ref sb); }
 
-               
+                // The game rewrites its configs on exit, so the chosen mode is stamped back in on every launch.
+                if (seedWidescreenCvars)
+                    GameConfig.WriteWidescreenCvars(settings.WidescreenMode);
+
                 var startGameLog = "Calling " + nameof(GameStarter.StartGame) + " with args: " + settings.SelectedExecutablePath + Environment.NewLine + LaunchParametersTB.Text + Environment.NewLine + forceStartArgs;
 
                 Log.WriteLine(startGameLog);
@@ -607,8 +666,54 @@ namespace CoDUO_FoV_Changer
            
         }
 
+        /// <summary>
+        /// Stops the designer timers so none of them ticks against controls that are already being disposed.
+        /// </summary>
+        /// <remarks>
+        /// This runs from FormClosed, not FormClosing, because FormClosing can be cancelled; Windows raises it on
+        /// WM_QUERYENDSESSION before a session end is certain, and a blocked shutdown leaves the app running.
+        /// Nothing re-enables these timers: ProccessChecker and GameTimeLabelTimer have no Start() call anywhere,
+        /// ToggleGameTracking is only ever passed false, and the one HotKeyHandler re-enable lives in ApplyYAPMode,
+        /// which ProccessChecker_Tick drives. Stopping them on a close that gets called off would kill game
+        /// detection, hotkeys and time tracking for the rest of the process, with no error and no way back.
+        /// _memoryTimer runs on a threadpool thread and calls BeginInvoke on controls, so it has to stop here too.
+        /// </remarks>
+        private void StopPollingTimers()
+        {
+            try
+            {
+                ProccessChecker.Stop();
+                GameTracker.Stop();
+                HotKeyHandler.Stop();
+                GameTimeLabelTimer.Stop();
+
+                _memoryTimer?.Stop();
+
+                // Releases the maximize listener from its wait so the thread can end.
+                _maximizeListenerShutdown.Set();
+            }
+            catch (Exception ex)
+            {
+                AppErrors.Log("Stopping the polling timers as the form closes", ex);
+            }
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            StopPollingTimers();
+
+            base.OnFormClosed(e);
+        }
+
         private void MainForm_FormClosing(object sender, FormClosingEventArgs e)
         {
+            // Ahead of the HasChanged test below, because accruing sets it.
+            try { AccrueGameTime(); }
+            catch (Exception ex)
+            {
+                AppErrors.Log("Accruing the last of the session play time before close", ex);
+            }
+
             try
             {
                 if (LaunchParametersTB.Text != settings.CommandLine) settings.CommandLine = LaunchParametersTB.Text;
@@ -626,16 +731,14 @@ namespace CoDUO_FoV_Changer
             }
             catch(Exception ex)
             {
-                Console.WriteLine(ex.ToString());
-                Log.WriteLine(ex.ToString());
+                AppErrors.Log("Saving settings to disk on close", ex);
             }
-           
+
 
             try { CodMapImage.SaveNoImgCacheToDisk(); }
             catch(Exception ex)
             {
-                Console.WriteLine(ex.ToString());
-                Log.WriteLine(ex.ToString());
+                AppErrors.Log("Saving the missing map image cache on close", ex);
             }
         }
 
@@ -692,12 +795,26 @@ namespace CoDUO_FoV_Changer
 
         private void MemoryTimer_Tick()
         {
+            // Runs on a threadpool thread, and the body below reaches into controls. RepeatingTimer.Stop cannot
+            // cancel a callback that already started, so a tick can still arrive while the form goes away. The
+            // check is re-done inside the task, because the handle can die between the two points.
+            if (IsDisposed || Disposing || !IsHandleCreated)
+                return;
+
+            var deferToYAP = GetEffectiveMode() == null; //computed fresh per tick so a settings.json edit takes effect without a restart
+
             Task.Run(() =>
             {
+                if (IsDisposed || Disposing || !IsHandleCreated)
+                    return;
+
                 var wantedButtonState = false;
 
                 if (MemorySelection == null || !(MemorySelection?.ProcMemory?.RequiresElevation() ?? false) && !MemorySelection.IsRunning())
                 {
+                    if (deferToYAP)
+                        return; //defer: leave the YAP Active status alone
+
                     StatusLabel.ApplyLocalization(StatusLabelState.NotRunning);
                     StatusLabel.BeginInvoke((MethodInvoker)delegate
                     {
@@ -708,6 +825,12 @@ namespace CoDUO_FoV_Changer
                 else
                 {
                     wantedButtonState = !Program.IsElevated && (MemorySelection?.ProcMemory?.RequiresElevation() ?? false);
+
+                    if (settings.AltTabFix)
+                        GameWindowFixer.Apply(MemorySelection?.ProcMemory?.Process);
+
+                    if (deferToYAP)
+                        return; //defer: the alt-tab fix above is native-side and harmless alongside YAP; FoV itself is YAP's job
 
                     DoRAChecks();
                     DoFoV();
@@ -723,6 +846,8 @@ namespace CoDUO_FoV_Changer
 
         private void HotKeyHandler_Tick(object sender, EventArgs e)
         {
+            if (GetEffectiveMode() == null) return; //defer only; hotkeys work in every chosen mode
+
             Task.Run(() =>
             {
                 var now = DateTime.UtcNow;
@@ -762,6 +887,20 @@ namespace CoDUO_FoV_Changer
             var gameType = GameConfig.GetGameTypeFromProcess(MemorySelection?.ProcMemory?.Process);
 
             return gameType == GameConfig.GameType.CoDUOMP || gameType == GameConfig.GameType.CoDUOSP;
+        }
+
+        // null = legacy defer: YAP present but user never chose a mode; app stands aside.
+        private WidescreenMode? GetEffectiveMode()
+        {
+            if (settings.WidescreenMode == WidescreenMode.Unset)
+                return IsYAPDetected ? (WidescreenMode?)null : WidescreenMode.FovOnly;
+            //No plugin files means no in-game corrector, so the picked mode cannot be honoured. Detection reruns every 1.5s, so an antivirus
+            //that eats ddraw.dll drops us to the scaled pipeline and restoring the file puts the mode back without a restart.
+            if (!IsYAPDetected)
+                return WidescreenMode.FovOnly;
+            if (!IsUOMemory())
+                return WidescreenMode.FovOnly; //YAP only supports UO, so its modes only apply there
+            return settings.WidescreenMode;
         }
 
         private void GetAllGameProcessesNoAlloc(ref List<Process> list)
@@ -822,7 +961,7 @@ namespace CoDUO_FoV_Changer
             }
             catch (Exception ex)
             {
-                Log.WriteLine("Unable to check for updates: " + ex.Message + Environment.NewLine + ex.ToString());
+                AppErrors.Log("Checking the hotfix file for a newer version", ex);
                 return false;
             }
             finally { IsCheckingForUpdates = false; }
@@ -882,6 +1021,9 @@ namespace CoDUO_FoV_Changer
 
         private void DoRAChecks() //this is where we do aspect ratio checks to ensure we limit FoV at non-widescreen values to reduce potential for any 'cheating' (this affects only non-widescreen resolutions & the advantage gained from significantly higher FoV is *incredibly* minor, but we still do not want to encourage this)
         {
+            var mode = GetEffectiveMode();
+
+            if (mode == null) return; //defer: YAP owns FoV
             if (MemorySelection == null || !MemorySelection.IsRunning() || MemorySelection.ProcMemory.RequiresElevation() || CurrentSession == null) return;
 
             try
@@ -898,7 +1040,9 @@ namespace CoDUO_FoV_Changer
 
 
                 var maxFoV = ratio >= 2.3 ? 100 : 95; // allow 100 fov for ultra wide, 95 for "regular" wide/anything below ultra wide.
-                var minFoV = (int)Math.Round(FovCalculator.NormalizeCgFov(80, ratio), MidpointRounding.AwayFromZero);
+                var minFoV = mode == WidescreenMode.FovOnly
+                    ? (int)Math.Round(FovCalculator.NormalizeCgFov(80, ratio), MidpointRounding.AwayFromZero)
+                    : 80; //raw pipeline: the sub-80 normalized minimum only makes sense when pre-scaling
 
 
                 if (FoVNumeric.InvokeRequired)
@@ -916,11 +1060,22 @@ namespace CoDUO_FoV_Changer
                 }
                 SetFoVNumeric(FoVNumeric.Value); //will set it to the value if it can, if not, falls back on maximum
             }
-            catch (Exception ex) { Log.WriteLine("An exception happened while trying to get current game resolution:" + Environment.NewLine + ex.ToString()); }
+            catch (Exception ex) { AppErrors.Log("Reading the game resolution to clamp the FoV range", ex); }
         }
 
         private void DoFoV()
         {
+            var mode = GetEffectiveMode();
+
+            if (mode == null) return; //defer: YAP owns FoV and the status label stays on YAP Active
+
+            //The game running when the mode changed still holds the cvars it launched with, so raw and scaled would both land wrong.
+            if (IsRestartPending())
+            {
+                ApplyRestartRequiredStatus();
+                return;
+            }
+
             try
             {
                 var isRunning = MemorySelection?.IsRunning() ?? false;
@@ -950,13 +1105,23 @@ namespace CoDUO_FoV_Changer
                 }
                 else
                 {
+                    float fovToUse;
 
-                    var desiredCgFov = FovCalculator.CalculateCgFov((double)FoVNumeric.Value, GetGameAspectRatio());
+                    if (mode == WidescreenMode.FovOnly)
+                    {
+                        var desiredCgFov = FovCalculator.CalculateCgFov((double)FoVNumeric.Value, GetGameAspectRatio());
 
-                    CgFov = (float)desiredCgFov;
+                        CgFov = (float)desiredCgFov;
 
-                        // Ensure internal cg_fov variable (not the scaled number!) is never more than 140 and never less than 80.
-                    var fovToUse = ClampEx.Clamp(CgFov, 80, 140);
+                            // Ensure internal cg_fov variable (not the scaled number!) is never more than 140 and never less than 80.
+                        fovToUse = ClampEx.Clamp(CgFov, 80, 140);
+                    }
+                    else
+                    {
+                        //FovAds/FullWidescreen: YAP's CG_GetViewFov hook aspect-corrects in-game, so pre-scaling here would double-correct into fisheye. Write the raw value.
+                        fovToUse = ClampEx.Clamp((float)FoVNumeric.Value, 80f, 140f);
+                        CgFov = fovToUse;
+                    }
 
                     MemorySelection.ProcMemory.WriteFloat(address, fovToUse);
                     StatusLabel.ApplyLocalization(StatusLabelState.Success);
@@ -969,8 +1134,7 @@ namespace CoDUO_FoV_Changer
             }
             catch (Exception ex)
             {
-                Console.WriteLine(ex.ToString());
-                Log.WriteLine("An exception happened while trying to read/write FoV addresses: " + Environment.NewLine + ex.ToString());
+                AppErrors.Log("Reading and writing the FoV addresses in game memory", ex);
             }
         }
         #endregion
@@ -1033,15 +1197,22 @@ namespace CoDUO_FoV_Changer
             }
             catch (Exception ex)
             {
-                Log.WriteLine("An exception happened while trying to get total played time!");
-                Log.WriteLine(ex.ToString());
+                AppErrors.Log("Building the total and session play time labels", ex);
             }
         }
 
 
-        private void GameTracker_Tick(object sender, EventArgs e)
+        /// <summary>
+        /// Adds the session time earned since the previous accrual to the stored total.
+        /// </summary>
+        /// <remarks>
+        /// GameTracker fires every five seconds, so the tail of the last interval never reaches settings unless
+        /// the close path asks for it. SessionHandler keeps its own one second timer, so the session span is
+        /// still current at close even after the designer timers stop.
+        /// </remarks>
+        private void AccrueGameTime()
         {
-            Task.Run(() =>
+            lock (_gameTimeLock)
             {
                 var span = CurrentSession.GetSessionTime();
 
@@ -1049,8 +1220,10 @@ namespace CoDUO_FoV_Changer
                 if (newSecs > 0) settings.GameTime += newSecs;
 
                 _lastGameTimeSpan = span;
-            });
+            }
         }
+
+        private void GameTracker_Tick(object sender, EventArgs e) => Task.Run(() => AccrueGameTime());
 
         private void GameTimeLabelTimer_Tick(object sender, EventArgs e)
         {
@@ -1095,7 +1268,7 @@ namespace CoDUO_FoV_Changer
                     }
                     catch(Exception ex)
                     {
-                        Log.WriteLine($"Failed to delete {nameof(tempFoVPath)}: {tempFoVPath}{Environment.NewLine}{ex}");
+                        AppErrors.Log($"Deleting the leftover download at {tempFoVPath}", ex);
                     }
 
                
@@ -1116,7 +1289,7 @@ namespace CoDUO_FoV_Changer
                     }
                     catch(Exception ex)
                     {
-                        Log.WriteLine($"Failed to delete {nameof(path)}: {path}{Environment.NewLine}{ex}");
+                        AppErrors.Log($"Deleting the leftover mover at {path}", ex);
                     }
 
                   
@@ -1150,9 +1323,7 @@ namespace CoDUO_FoV_Changer
             }
             catch (Exception ex)
             {
-                Console.WriteLine(ex.ToString());
-                Log.WriteLine("An error happened while trying to update:" + Environment.NewLine + ex.ToString());
-                LocalizedMessageBox.ShowError(StringKeys.ErrorUpdateFailed, ex.Message);
+                AppErrors.Report(StringKeys.ErrorUpdateFailed, "Downloading and starting the updater", ex, ex.Message);
             }
         }
 
@@ -1214,14 +1385,21 @@ namespace CoDUO_FoV_Changer
             }
             catch (Exception ex)
             {
-                Log.WriteLine("An error happened while trying to get running Call of Duty/UO processes:" + Environment.NewLine + ex.ToString());
-                LocalizedMessageBox.ShowError(StringKeys.ErrorProcessListFailed, ex.Message);
+                AppErrors.Report(StringKeys.ErrorProcessListFailed, "Listing the running Call of Duty and United Offensive processes", ex, ex.Message);
             }
             finally { GamePIDBox.EndUpdate(); }
         }
 
         private void ProccessChecker_Tick(object sender, EventArgs e)
         {
+            IsYAPDetected = DetectYAP();
+            ApplyYAPMode(GetEffectiveMode() == null); //recomputed per tick so a mode change in settings.json lands without a restart; ApplyYAPMode dedupes
+
+            ApplyWidescreenGating(IsUOContext()); //dedupes as well
+
+            if (_pendingRestartPid.HasValue && !IsRestartPending())
+                _pendingRestartPid = null; //the game holding the old cvars is gone, so writes may resume
+
             UpdateProcessBox();
 
             BitmapHelper.ScalePictureBox(CoDPictureBox, 
@@ -1298,7 +1476,7 @@ namespace CoDUO_FoV_Changer
                 }
                 catch (System.ComponentModel.Win32Exception win32ex) when (win32ex.NativeErrorCode == 1223)
                 {
-                    Log.WriteLine("User canceled UAC prompt (" + win32ex.Message + " )");
+                    AppErrors.Log("Relaunching elevated; the user cancelled the UAC prompt", win32ex);
                     return false;
                 }
 
@@ -1307,7 +1485,217 @@ namespace CoDUO_FoV_Changer
             return true;
         }
 
-        
+        private bool DetectYAP()
+        {
+            if (string.IsNullOrWhiteSpace(settings?.BaseGamePath))
+                return false;
+
+            return File.Exists(Path.Combine(settings.BaseGamePath, "ddraw.dll"))
+                && Directory.Exists(Path.Combine(settings.BaseGamePath, "menuwide"));
+        }
+
+        private bool? _appliedYAPDefer; //last UI state ApplyYAPMode applied; only touched on the UI thread
+
+        //Applies the defer UI state: while the app stands aside for YAP (GetEffectiveMode() == null), FoV controls are disabled and the status shows YAP Active.
+        private void ApplyYAPMode(bool defer)
+        {
+            if (InvokeRequired)
+            {
+                BeginInvoke((MethodInvoker)delegate { ApplyYAPMode(defer); });
+                return;
+            }
+
+            if (_appliedYAPDefer == defer)
+                return; //re-applied per tick now; skipping unchanged state keeps SetToolTip from hiding a visible tooltip
+
+            _appliedYAPDefer = defer;
+
+            FoVNumeric.Enabled = !defer;
+            FoVLabel.Enabled = !defer;
+            HotKeyHandler.Enabled = !defer;
+
+            if (defer)
+            {
+                StatusLabel.ApplyLocalization(StatusLabelState.YAPDetected);
+                StatusLabel.ForeColor = Color.DodgerBlue;
+                toolTip1.SetToolTip(StatusLabel, LocalizationManager.L(StringKeys.InfoYAPDetected));
+            }
+        }
+
+        #region Widescreen mode
+
+        //Set while the radios are synced from settings, so a programmatic check never runs the pick flow. True from construction until MainForm_Load seeds them.
+        private bool _suppressWidescreenRadioEvents = true;
+
+        //The game that was running when the mode changed. It keeps the cvars it launched with until it is restarted.
+        private int? _pendingRestartPid;
+
+        private bool? _appliedUOContext; //last gating state ApplyWidescreenGating applied; only touched on the UI thread
+
+        private void FovOnlyRadio_CheckedChanged(object sender, EventArgs e) { if (FovOnlyRadio.Checked) SelectWidescreenMode(WidescreenMode.FovOnly); }
+
+        private void FovAdsRadio_CheckedChanged(object sender, EventArgs e) { if (FovAdsRadio.Checked) SelectWidescreenMode(WidescreenMode.FovAds); }
+
+        private void FullWidescreenRadio_CheckedChanged(object sender, EventArgs e) { if (FullWidescreenRadio.Checked) SelectWidescreenMode(WidescreenMode.FullWidescreen); }
+
+        //Clicking the checked radio raises no CheckedChanged, and the checked one can sit out of step with the setting: Unset renders as FOV only, and removing
+        //the plugin from the game fixes form resets the mode. Both handlers commit the same pick, and the second call returns on the settings check.
+        private void FovOnlyRadio_Click(object sender, EventArgs e) => FovOnlyRadio_CheckedChanged(sender, e);
+
+        private void FovAdsRadio_Click(object sender, EventArgs e) => FovAdsRadio_CheckedChanged(sender, e);
+
+        private void FullWidescreenRadio_Click(object sender, EventArgs e) => FullWidescreenRadio_CheckedChanged(sender, e);
+
+        //Commits the mode the user picked: deploys the plugin when the mode needs one, stamps the cvars, and puts the selection back when the user backs out.
+        private void SelectWidescreenMode(WidescreenMode target)
+        {
+            if (_suppressWidescreenRadioEvents || settings.WidescreenMode == target)
+                return;
+
+            if (target == WidescreenMode.FovOnly)
+            {
+                settings.WidescreenMode = WidescreenMode.FovOnly;
+
+                //The zero matrix switches an installed plugin off. A config that never saw these cvars is left alone.
+                if (YAPDeployer.IsInstalled(settings.BaseGamePath) && !GameConfig.WriteWidescreenCvars(WidescreenMode.FovOnly))
+                    OfferElevationForGameFolder();
+            }
+            else
+            {
+                if (string.IsNullOrWhiteSpace(settings.BaseGamePath))
+                {
+                    LocalizedMessageBox.ShowError(StringKeys.ErrorYAPNoGamePath);
+                    SyncWidescreenRadios();
+                    return;
+                }
+
+                if (!YAPDeployer.IsInstalled(settings.BaseGamePath))
+                {
+                    if (LocalizedMessageBox.ShowConfirm(StringKeys.ConfirmInstallYAP) != DialogResult.Yes)
+                    {
+                        SyncWidescreenRadios();
+                        return;
+                    }
+
+                    var result = YAPDeployer.Install(settings.BaseGamePath); //the payload is a small zip, so the UI thread wears the extraction
+
+                    if (result != YAPResult.Ok)
+                    {
+                        //Put the radios back before the dialog: an elevation prompt can close the app, and the mode was never committed.
+                        SyncWidescreenRadios();
+
+                        if (result == YAPResult.AccessDenied)
+                            OfferElevationForGameFolder();
+                        else
+                            LocalizedMessageBox.ShowError(StringKeys.ErrorYAPInstallFailed);
+
+                        return;
+                    }
+                }
+
+                settings.WidescreenMode = target;
+
+                if (!GameConfig.WriteWidescreenCvars(target))
+                    OfferElevationForGameFolder();
+            }
+
+            if ((MemorySelection?.IsRunning() ?? false) && IsUOMemory())
+            {
+                _pendingRestartPid = MemorySelection.ProcMemory.ProcessPID;
+                ApplyRestartRequiredStatus();
+            }
+        }
+
+        //Windows refused a write into the game folder, which for a default Program Files install is what a standard token gets.
+        //Restarting elevated is the only fix the app can offer; GameFixesForm calls this for the same failure on uninstall.
+        internal void OfferElevationForGameFolder()
+        {
+            if (Program.IsElevated)
+            {
+                //Already the highest token this app can hold, so the block is something else: a read-only tree, or the game holding a file open.
+                LocalizedMessageBox.ShowError(StringKeys.ErrorGameFolderAccessDenied);
+                return;
+            }
+
+            if (LocalizedMessageBox.ShowConfirm(StringKeys.ConfirmRestartAsAdmin) != DialogResult.Yes)
+                return;
+
+            if (!TryRestartAsAdmin()) //UAC declined or the relaunch failed; the log has the reason
+                LocalizedMessageBox.ShowError(StringKeys.ErrorGameFolderAccessDenied);
+        }
+
+        //Puts the radios on the committed mode. Unset shows as FOV only: that is what the app does until a mode is picked.
+        //GameFixesForm calls this after removing the plugin resets the mode.
+        internal void SyncWidescreenRadios()
+        {
+            _suppressWidescreenRadioEvents = true;
+            try
+            {
+                switch (settings.WidescreenMode)
+                {
+                    case WidescreenMode.FovAds:
+                        FovAdsRadio.Checked = true;
+                        break;
+                    case WidescreenMode.FullWidescreen:
+                        FullWidescreenRadio.Checked = true;
+                        break;
+                    default:
+                        FovOnlyRadio.Checked = true;
+                        break;
+                }
+            }
+            finally { _suppressWidescreenRadioEvents = false; }
+        }
+
+        private bool IsRestartPending()
+        {
+            var pid = _pendingRestartPid;
+
+            return pid.HasValue && ProcessExtension.IsProcessAlive(pid.Value);
+        }
+
+        private void ApplyRestartRequiredStatus()
+        {
+            StatusLabel.ApplyLocalization(StatusLabelState.RestartRequired);
+            StatusLabel.BeginInvoke((MethodInvoker)delegate
+            {
+                toolTip1.SetToolTip(StatusLabel, LocalizationManager.L(StringKeys.TooltipStatusRestartRequired));
+                StatusLabel.ForeColor = Color.Orange;
+            });
+        }
+
+        //The plugin ships for United Offensive only. With nothing running, the exe the user picked to launch decides.
+        private bool IsUOContext()
+        {
+            if (MemorySelection?.IsRunning() ?? false)
+                return IsUOMemory();
+
+            var exe = settings.SelectedExecutable;
+
+            return !string.IsNullOrWhiteSpace(exe) && exe.Contains("coduo", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void ApplyWidescreenGating(bool isUO)
+        {
+            if (_appliedUOContext == isUO)
+                return; //re-applied per tick; skipping unchanged state keeps SetToolTip from hiding a visible tooltip
+
+            _appliedUOContext = isUO;
+
+            FovAdsRadio.Enabled = isUO;
+            FullWidescreenRadio.Enabled = isUO;
+
+            var uoOnly = isUO ? string.Empty : LocalizationManager.L(StringKeys.TooltipWidescreenUOOnly);
+
+            toolTip1.SetToolTip(FovAdsRadio, isUO ? LocalizationManager.L(StringKeys.TooltipFovAdsRadio) : uoOnly);
+            toolTip1.SetToolTip(FullWidescreenRadio, isUO ? LocalizationManager.L(StringKeys.TooltipFullWidescreenRadio) : uoOnly);
+
+            //A disabled control never sees the mouse, so the reason goes on the group box as well.
+            toolTip1.SetToolTip(WidescreenGroupBox, uoOnly);
+        }
+
+        #endregion
+
         private void MinimizeIcon_BalloonTipClicked(object sender, EventArgs e) => UnminimizeFromTray();
 
         private void singleplayerToolStripMenuItem_Click(object sender, EventArgs e)

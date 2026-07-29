@@ -7,10 +7,8 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
-using System.Management;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Windows.Forms;
 //This wasn't written by me. I found it on stackoverflow and nobody seems to have claimed "ownership" of it. I've increasingly made modifications to it.
 namespace ProcessExtensions
 {
@@ -126,49 +124,28 @@ namespace ProcessExtensions
             if (string.IsNullOrEmpty(processName))
                 throw new ArgumentNullException(nameof(processName));
 
-            var isRunningWmi = WmiIsProcessRunning(processName);
+            // GetProcessesByName reads the system process list, which a standard user can enumerate even for
+            // processes running elevated. A per-process IsProcessAlive check cannot: OpenProcess against an
+            // elevated game is denied, so it reports a running game as gone. The WMI query that used to cover
+            // that gap ran on the UI thread every 1.5 seconds and left COM wrappers waiting on the finalizer
+            // queue, which is what raced with shutdown. Presence in the list answers this with no handle and
+            // no COM at all.
+            // GetProcessesByName matches the module name without the extension, so "explorer.exe" finds
+            // nothing while "explorer" finds the process. The WMI query accepted either form. No caller passes
+            // an extension today, so this keeps that tolerance rather than quietly narrowing it.
+            var trimmedName = processName;
+            if (trimmedName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                trimmedName = trimmedName.Substring(0, trimmedName.Length - 4);
 
-            if (isRunningWmi)
-                return true;
+            var procs = Process.GetProcessesByName(trimmedName);
 
-            var procs = Process.GetProcessesByName(processName);
             if (procs == null || procs.Length < 1)
                 return false;
 
-
             for (int i = 0; i < procs.Length; i++)
-            {
-                try
-                {
-                    var p = procs[i];
-                    if (p != null && IsProcessAlive(p.Id))
-                        return true;
-                }
-                catch(Exception ex)
-                {
-                    Console.WriteLine(ex.ToString());
-                    Log.WriteLine(ex.ToString());
-                }
-            }
+                procs[i]?.Dispose();
 
-            return false;
-        }
-
-        private static bool WmiIsProcessRunning(string processName)
-        {
-            if (string.IsNullOrWhiteSpace(processName))
-                throw new ArgumentNullException(nameof(processName));
-
-            const string baseQuery = "SELECT * FROM Win32_Process WHERE Name LIKE '{processName}.exe'";
-
-            var query = StringBuilderCache.GetStringAndRelease(StringBuilderCache
-                .Acquire(52 + processName.Length)
-                .Append(baseQuery)
-                .Replace("{processName}", processName)
-                .Replace(".exe.exe", ".exe"));
-
-            using (var searcher = new ManagementObjectSearcher(query))
-                return searcher.Get().Count > 0;
+            return true;
         }
 
         public static bool IsProcessElevated(Process process, bool skipCache = false)
@@ -205,8 +182,7 @@ namespace ProcessExtensions
                             }
                             catch (Exception ex)
                             {
-                                Console.WriteLine(ex.ToString());
-                                Log.WriteLine(ex.ToString());
+                                AppErrors.Log("Caching process " + process.Id + " as elevated", ex);
                             }
 
                             return true;
@@ -217,9 +193,9 @@ namespace ProcessExtensions
                         }
                         catch (Exception ex)
                         {
-                            Log.WriteLine(ex.ToString());
-                            Console.WriteLine(ex.ToString());
-                            throw ex;
+                            AppErrors.Log("Checking whether process " + process.Id + " is elevated", ex);
+
+                            throw; // not "throw ex", which restarts the stack trace here and hides where it came from
                         }
 
                         return false;

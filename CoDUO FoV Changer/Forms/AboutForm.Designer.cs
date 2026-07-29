@@ -45,6 +45,7 @@
             this.codpmLinkLabel = new System.Windows.Forms.LinkLabel();
             this.label4 = new System.Windows.Forms.Label();
             this.linkLabel1 = new System.Windows.Forms.LinkLabel();
+            this.yapCreditLinkLabel = new System.Windows.Forms.LinkLabel();
             ((System.ComponentModel.ISupportInitialize)(this.discordPicBox)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.bmcPicBox)).BeginInit();
             this.SuspendLayout();
@@ -221,13 +222,26 @@
             this.linkLabel1.TabStop = true;
             this.linkLabel1.Text = "https://cod.pm/faq#f42e";
             this.linkLabel1.LinkClicked += new System.Windows.Forms.LinkLabelLinkClickedEventHandler(this.linkLabel1_LinkClicked_1);
-            // 
+            //
+            // yapCreditLinkLabel
+            //
+            this.yapCreditLinkLabel.AutoSize = true;
+            this.yapCreditLinkLabel.Font = new System.Drawing.Font("Consolas", 8.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.yapCreditLinkLabel.Location = new System.Drawing.Point(12, 555);
+            this.yapCreditLinkLabel.Name = "yapCreditLinkLabel";
+            this.yapCreditLinkLabel.Size = new System.Drawing.Size(300, 13);
+            this.yapCreditLinkLabel.TabIndex = 16;
+            this.yapCreditLinkLabel.TabStop = true;
+            this.yapCreditLinkLabel.Text = "Widescreen fixes: CoDUO-YAP by Clippy95 (GPLv3)";
+            this.yapCreditLinkLabel.LinkClicked += new System.Windows.Forms.LinkLabelLinkClickedEventHandler(this.yapCreditLinkLabel_LinkClicked);
+            //
             // AboutForm
-            // 
+            //
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.BackColor = System.Drawing.Color.DimGray;
-            this.ClientSize = new System.Drawing.Size(483, 551);
+            this.ClientSize = new System.Drawing.Size(483, 578);
+            this.Controls.Add(this.yapCreditLinkLabel);
             this.Controls.Add(this.linkLabel1);
             this.Controls.Add(this.label4);
             this.Controls.Add(this.codpmLinkLabel);
@@ -276,5 +290,6 @@
         private System.Windows.Forms.LinkLabel codpmLinkLabel;
         private System.Windows.Forms.Label label4;
         private System.Windows.Forms.LinkLabel linkLabel1;
+        private System.Windows.Forms.LinkLabel yapCreditLinkLabel;
     }
 }

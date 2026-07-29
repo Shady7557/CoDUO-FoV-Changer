@@ -111,6 +111,12 @@ namespace Localization
             private set => Data.Strings = value;
         }
 
+        /// <summary>
+        /// English fallback strings loaded from the shipped en-US.json.
+        /// Used when the current language is missing a key.
+        /// </summary>
+        private Dictionary<string, string> FallbackStrings { get; set; }
+
         public static LocalizationManager Instance { get; private set; }
 
         public LocalizationManager()
@@ -150,17 +156,30 @@ namespace Localization
 
             if (Strings == null || !Strings.TryGetValue(key, out localizedString))
             {
-                // Auto-register missing key with the key itself as default value
-                RegisterMissingString(key, key);
-                localizedString = key;
+                // Key missing from current language — try English fallback
+                if (FallbackStrings != null && FallbackStrings.TryGetValue(key, out localizedString))
+                {
+                    // Found in English fallback, use it without auto-registering
+                    // (we don't want to pollute the user's language file with English text)
+                }
+                else
+                {
+                    // Not in fallback either — auto-register so it becomes visible for translation
+                    RegisterMissingString(key, key);
+                    localizedString = key;
+                }
             }
 
             try
             {
                 return args.Length > 0 ? string.Format(localizedString, args) : localizedString;
             }
-            catch (FormatException)
+            catch (FormatException ex)
             {
+                // A translation whose placeholders do not match what the caller passes shows up as raw text with
+                // braces in it, which is easy to miss and impossible to trace without this line.
+                AppErrors.Log("Formatting the localized string for key " + key, ex);
+
                 // If format fails (wrong number of placeholders), return unformatted
                 return localizedString;
             }
@@ -250,8 +269,12 @@ namespace Localization
                         SaveLocalization(culture);
                     }
                 }
-                catch (JsonException)
+                catch (JsonException ex)
                 {
+                    // Silently falling back leaves the app in English with no clue why, so the parse error is the
+                    // one thing worth keeping from a file that is otherwise unusable.
+                    AppErrors.Log("Parsing the localization file for " + culture.Name, ex);
+
                     // Fallback to empty data
                     Data = new LocalizationData();
                     Data.Metadata.CultureCode = culture.Name;
@@ -267,10 +290,10 @@ namespace Localization
             // Migrate any legacy Controls entries to Strings
             MigrateControlsToStrings();
 
-            Settings.Instance.SelectedCultureCode = culture.Name;
+            // Load English as fallback for missing keys
+            LoadFallbackStrings();
 
-            // we don't need an else here to fall back onto en-US because if a culture is picked and does not have translations,
-            // it will simply use english by default.
+            Settings.Instance.SelectedCultureCode = culture.Name;
         }
 
         /// <summary>
@@ -321,21 +344,69 @@ namespace Localization
         }
 
         /// <summary>
+        /// Loads the shipped en-US.json as a fallback dictionary.
+        /// Checks both the build output directory and the AppData directory.
+        /// </summary>
+        private void LoadFallbackStrings()
+        {
+            FallbackStrings = null;
+
+            // Try shipped directory first (most up-to-date), then AppData
+            var shippedPath = Path.Combine(Application.StartupPath, "Localization", "en-US.json");
+            var appDataPath = Path.Combine(LocalizationPath, "en-US.json");
+
+            var fallbackPath = File.Exists(shippedPath) ? shippedPath : File.Exists(appDataPath) ? appDataPath : null;
+
+            if (fallbackPath == null)
+                return;
+
+            try
+            {
+                var jsonContent = File.ReadAllText(fallbackPath);
+                var parsed = JObject.Parse(jsonContent);
+
+                if (parsed.ContainsKey("Strings"))
+                {
+                    FallbackStrings = parsed["Strings"].ToObject<Dictionary<string, string>>();
+                }
+            }
+            catch (Exception ex)
+            {
+                AppErrors.Log("Loading fallback strings", ex);
+            }
+        }
+
+        /// <summary>
         /// Returns the count of multi-state Strings keys matching a control prefix.
         /// Used by ExtendedForm to skip multi-state controls during auto-localization.
         /// </summary>
         public int GetControlIndexCount(Control control)
         {
-            if (Strings == null || control == null)
+            if (control == null)
                 return 0;
 
             var prefix = $"Control.{GetControlAndFormName(control)}.";
             var count = 0;
 
-            foreach (var key in Strings.Keys)
+            // Check current language strings
+            if (Strings != null)
             {
-                if (key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                    count++;
+                foreach (var key in Strings.Keys)
+                {
+                    if (key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                        count++;
+                }
+            }
+
+            // Also check fallback — a multi-state control might only be defined there
+            // if the current language hasn't translated those keys yet
+            if (count == 0 && FallbackStrings != null)
+            {
+                foreach (var key in FallbackStrings.Keys)
+                {
+                    if (key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                        count++;
+                }
             }
 
             return count;
@@ -482,21 +553,23 @@ namespace Localization
                     }
                     catch (Exception ex)
                     {
-                        Console.WriteLine($"Failed to read language file {files[i]}: {ex.Message}");
+                        AppErrors.Log($"Reading language file {files[i]}", ex);
                     }
                 }
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Failed to scan for languages: {ex.Message}");
+                AppErrors.Log("Scanning for available languages", ex);
             }
 
             return languages;
         }
 
         /// <summary>
-        /// Ensures the default en-US.json localization file exists in the AppData directory.
-        /// Copies from the application's build output directory if missing or outdated.
+        /// Ensures the default localization files exist in the AppData directory.
+        /// If a file is missing, copies it from the build output.
+        /// If a file exists but is outdated, merges new keys from the shipped version
+        /// without overwriting existing translations.
         /// </summary>
         public void EnsureDefaultLocalizationFiles()
         {
@@ -524,27 +597,60 @@ namespace Localization
                         continue;
                     }
 
-                    // Compare versions - copy if shipped version is newer
+                    // Always merge missing keys from shipped into existing file
                     try
                     {
                         var shippedJson = JObject.Parse(File.ReadAllText(shippedFile));
                         var targetJson = JObject.Parse(File.ReadAllText(targetFile));
 
+                        var shippedStrings = shippedJson["Strings"] as JObject;
+                        var targetStrings = targetJson["Strings"] as JObject;
+
+                        if (shippedStrings == null)
+                            continue;
+
+                        if (targetStrings == null)
+                        {
+                            targetJson["Strings"] = shippedStrings;
+                        }
+                        else
+                        {
+                            // Add any keys from shipped that don't exist in target
+                            var added = false;
+                            foreach (var prop in shippedStrings.Properties())
+                            {
+                                if (targetStrings[prop.Name] == null)
+                                {
+                                    targetStrings[prop.Name] = prop.Value;
+                                    added = true;
+                                }
+                            }
+
+                            if (!added)
+                                continue; // Nothing new to merge, skip the file write
+                        }
+
+                        // Update version if shipped is newer
                         var shippedVersion = shippedJson["Metadata"]?["Version"]?.ToString() ?? "0";
                         var targetVersion = targetJson["Metadata"]?["Version"]?.ToString() ?? "0";
 
                         if (string.Compare(shippedVersion, targetVersion, StringComparison.OrdinalIgnoreCase) > 0)
-                            File.Copy(shippedFile, targetFile, true);
+                        {
+                            if (targetJson["Metadata"] is JObject targetMetadata)
+                                targetMetadata["Version"] = shippedVersion;
+                        }
+
+                        File.WriteAllText(targetFile, targetJson.ToString(Formatting.Indented));
                     }
-                    catch (Exception)
+                    catch (Exception ex)
                     {
-                        // If we can't compare versions, leave existing file alone
+                        AppErrors.Log($"Merging localization file {fileName}", ex);
                     }
                 }
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Failed to ensure default localization files: {ex.Message}");
+                AppErrors.Log("Ensuring default localization files exist", ex);
             }
         }
 

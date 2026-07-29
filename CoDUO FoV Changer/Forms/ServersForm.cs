@@ -380,16 +380,13 @@ namespace CoDUO_FoV_Changer
                         try { await RefreshAllServers(infos); }
                         catch (Exception ex)
                         {
-                            Console.WriteLine(ex.ToString());
-                            Log.WriteLine(ex.ToString());
+                            AppErrors.Log("Failed to fill the server list when the form loaded", ex);
                         }
                     });
                 }
                 catch (Exception ex)
                 {
-                    Log.WriteLine(ex.ToString());
-
-                    Console.WriteLine(ex.ToString());
+                    AppErrors.Log("Failed to download the master server list when the form loaded", ex);
                 }
                 finally { HasLoaded = true; }
             });
@@ -501,8 +498,7 @@ namespace CoDUO_FoV_Changer
             }
             catch (Exception ex)
             {
-                Console.WriteLine(ex.ToString());
-                Log.WriteLine(ex.ToString());
+                AppErrors.Log("Failed to refresh the server list", ex);
             }
 
         }
@@ -582,8 +578,7 @@ namespace CoDUO_FoV_Changer
             }
             catch (Exception ex)
             {
-                Console.WriteLine(ex.ToString());
-                Log.WriteLine(ex.ToString());
+                AppErrors.Log("Failed to add or update a server row in the list", ex);
             }
 
 
@@ -622,8 +617,7 @@ namespace CoDUO_FoV_Changer
             }
             catch (Exception ex)
             {
-                Console.WriteLine(ex.ToString());
-                Log.WriteLine(ex.ToString());
+                AppErrors.Log("Failed to ping a server", ex);
             }
 
             return -1;
@@ -730,8 +724,7 @@ namespace CoDUO_FoV_Changer
                             }
                             catch (Exception ex)
                             {
-                                Console.WriteLine(ex.ToString());
-                                Log.WriteLine(ex.ToString());
+                                AppErrors.Log("Failed to hide a filtered server row after its ping came back", ex);
                             }
                         });
 
@@ -739,8 +732,7 @@ namespace CoDUO_FoV_Changer
                     }
                     catch (Exception ex)
                     {
-                        Console.WriteLine(ex.ToString());
-                        Log.WriteLine(ex.ToString());
+                        AppErrors.Log("Failed to ping a server while refreshing the list", ex);
                     }
                 }));
 
@@ -768,8 +760,7 @@ namespace CoDUO_FoV_Changer
             }
             catch (Exception ex)
             {
-                Console.WriteLine(ex.ToString());
-                Log.WriteLine(ex.ToString());
+                AppErrors.Log("Failed to update the listed server count label", ex);
             }
         }
 
@@ -783,8 +774,7 @@ namespace CoDUO_FoV_Changer
             }
             catch (Exception ex)
             {
-                Log.WriteLine(ex.ToString());
-                Console.WriteLine(ex.ToString());
+                AppErrors.Log("Failed to apply the maximum ping filter", ex);
             }
         }
 
@@ -799,8 +789,7 @@ namespace CoDUO_FoV_Changer
             }
             catch (Exception ex)
             {
-                Log.WriteLine(ex.ToString());
-                Console.WriteLine(ex.ToString());
+                AppErrors.Log("Failed to apply the hide servers with no ping filter", ex);
             }
         }
 
@@ -822,8 +811,7 @@ namespace CoDUO_FoV_Changer
             }
             catch (Exception ex)
             {
-                Log.WriteLine(ex.ToString());
-                Console.WriteLine(ex.ToString());
+                AppErrors.Log("Failed to apply the search text filter", ex);
             }
         }
 
@@ -861,8 +849,7 @@ namespace CoDUO_FoV_Changer
                         try { CoDPictureBox.Image = GameName == "coduo" ? Properties.Resources.CoDUO : Properties.Resources.CoD1; }
                         catch (Exception ex)
                         {
-                            Log.WriteLine(ex.ToString());
-                            Console.WriteLine(ex.ToString());
+                            AppErrors.Log("Failed to show the picture for the selected game", ex);
                         }
                     });
 
@@ -875,8 +862,7 @@ namespace CoDUO_FoV_Changer
                 }
                 catch (Exception ex)
                 {
-                    Log.WriteLine(ex.ToString());
-                    Console.WriteLine(ex.ToString());
+                    AppErrors.Log("Failed to switch to the selected game and version", ex);
                 }
             });
         }
@@ -890,22 +876,19 @@ namespace CoDUO_FoV_Changer
             try { ToggleControl(GameVersionBox, 5f); }
             catch (Exception ex)
             {
-                Log.WriteLine(ex.ToString());
-                Console.WriteLine(ex.ToString());
+                AppErrors.Log("Failed to toggle the game version box during a refresh", ex);
             }
 
             try { ToggleControl(RefreshButton, 5f); }
             catch (Exception ex)
             {
-                Log.WriteLine(ex.ToString());
-                Console.WriteLine(ex.ToString());
+                AppErrors.Log("Failed to toggle the refresh button during a refresh", ex);
             }
 
             try { ToggleControl(RefreshServerButton, 5f); }
             catch (Exception ex)
             {
-                Log.WriteLine(ex.ToString());
-                Console.WriteLine(ex.ToString());
+                AppErrors.Log("Failed to toggle the refresh server button during a refresh", ex);
             }
 
             // update selected server by getting the "new" server with the same ID:
@@ -1034,14 +1017,11 @@ namespace CoDUO_FoV_Changer
             }
             catch (TaskCanceledException)
             {
-                var cancelMsg = "Map image loading was canceled.";
-                Console.WriteLine(cancelMsg);
-                Log.WriteLine(cancelMsg);
+                AppErrors.Log("Map image loading was canceled.");
             }
             catch (Exception ex)
             {
-                Log.WriteLine(ex.ToString());
-                Console.WriteLine(ex.ToString());
+                AppErrors.Log("Failed to load the map image", ex);
             }
         }
 
@@ -1082,8 +1062,7 @@ namespace CoDUO_FoV_Changer
             }
             catch (Exception ex)
             {
-                Log.WriteLine(ex.ToString());
-                Console.WriteLine(ex.ToString());
+                AppErrors.Log("Failed to apply the hide empty servers filter", ex);
             }
         }
 
@@ -1247,8 +1226,7 @@ namespace CoDUO_FoV_Changer
             }
             catch (Exception ex)
             {
-                Log.WriteLine(ex.ToString());
-                Console.WriteLine(ex.ToString());
+                AppErrors.Log("Failed to apply the bot server filter", ex);
             }
         }
 
@@ -1381,8 +1359,7 @@ namespace CoDUO_FoV_Changer
                             }
                             catch (Exception ex)
                             {
-                                Console.WriteLine(ex.ToString());
-                                Log.WriteLine(ex.ToString());
+                                AppErrors.Log("Failed to update the map and player list after an auto refresh", ex);
                             }
                         });
                     }
@@ -1393,8 +1370,7 @@ namespace CoDUO_FoV_Changer
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine(ex.ToString());
-                    Log.WriteLine(ex.ToString());
+                    AppErrors.Log("Failed to run the auto refresh", ex);
                 }
             });
         }

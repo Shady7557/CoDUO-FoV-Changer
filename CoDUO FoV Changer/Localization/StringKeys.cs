@@ -23,6 +23,10 @@ namespace Localization
         public const string ErrorUnableToDetermineGameVersion = "Error.UnableToDetermineGameVersion";
         public const string ErrorFailedToGrabServerList = "Error.FailedToGrabServerList";
         public const string ErrorNoServersFound = "Error.NoServersFound";
+        public const string ErrorYAPUninstallFailed = "Error.YAPUninstallFailed";
+        public const string ErrorYAPInstallFailed = "Error.YAPInstallFailed";
+        public const string ErrorYAPNoGamePath = "Error.YAPNoGamePath";
+        public const string ErrorGameFolderAccessDenied = "Error.GameFolderAccessDenied";
 
         #endregion
 
@@ -33,6 +37,9 @@ namespace Localization
         public const string InfoSelectExePrompt = "Info.SelectExePrompt";
         public const string InfoSelectedExecutable = "Info.SelectedExecutable";
         public const string InfoCheckingTooQuickly = "Info.CheckingTooQuickly";
+        public const string InfoYAPDetected = "Info.YAPDetected";
+        public const string InfoYAPNotInstalledByApp = "Info.YAPNotInstalledByApp";
+        public const string InfoYAPUninstallDone = "Info.YAPUninstallDone";
 
         #endregion
 
@@ -41,6 +48,9 @@ namespace Localization
         public const string ConfirmUpdateNow = "Confirm.UpdateNow";
         public const string ConfirmCloseWithoutSaving = "Confirm.CloseWithoutSaving";
         public const string ConfirmConnectToServer = "Confirm.ConnectToServer";
+        public const string ConfirmUninstallYAP = "Confirm.UninstallYAP";
+        public const string ConfirmInstallYAP = "Confirm.InstallYAP";
+        public const string ConfirmRestartAsAdmin = "Confirm.RestartAsAdmin";
 
         #endregion
 
@@ -59,6 +69,11 @@ namespace Localization
         public const string TooltipStatusNotFound = "Tooltip.MainForm.StatusLabel.NotFound";
         public const string TooltipStatusRequiresElevation = "Tooltip.MainForm.StatusLabel.RequiresElevation";
         public const string TooltipStatusFailedWrite = "Tooltip.MainForm.StatusLabel.FailedWrite";
+        public const string TooltipStatusRestartRequired = "Tooltip.MainForm.StatusLabel.RestartRequired";
+        public const string TooltipFovAdsRadio = "Tooltip.MainForm.FovAdsRadio";
+        public const string TooltipFullWidescreenRadio = "Tooltip.MainForm.FullWidescreenRadio";
+        public const string TooltipWidescreenUOOnly = "Tooltip.MainForm.WidescreenUOOnly";
+        public const string TooltipAltTabFixCheckbox = "Tooltip.AdvancedSettingsForm.altTabFixCheckbox";
 
         #endregion
 
@@ -67,6 +82,8 @@ namespace Localization
         public const string ControlStatusLabelNotRunning = "Control.MainForm.StatusLabel.NotRunning";
         public const string ControlStatusLabelSuccess = "Control.MainForm.StatusLabel.Success";
         public const string ControlStatusLabelRequiresElevation = "Control.MainForm.StatusLabel.RequiresElevation";
+        public const string ControlStatusLabelYAPDetected = "Control.MainForm.StatusLabel.YAPDetected";
+        public const string ControlStatusLabelRestartRequired = "Control.MainForm.StatusLabel.RestartRequired";
 
         public const string ControlCheckUpdatesLabelChecking = "Control.MainForm.CheckUpdatesLabel.Checking";
         public const string ControlCheckUpdatesLabelNoUpdatesFound = "Control.MainForm.CheckUpdatesLabel.NoUpdatesFound";

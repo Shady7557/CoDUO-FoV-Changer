@@ -1,4 +1,4 @@
-﻿using CurtLog;
+﻿using CoDUO_FoV_Changer.Util;
 using System;
 using System.IO;
 using System.Runtime.Serialization;
@@ -40,7 +40,7 @@ namespace CoDUO_FoV_Changer
             }
             catch (Exception ex)
             {
-                if (Log.IsInitialized) Log.WriteLine(" * [" + ex.TargetSite.Name + "] " + ex.Message);
+                AppErrors.Log("Writing " + typeof(T).Name + " to XML file", ex);
                 return false;
             }
         }
@@ -81,9 +81,7 @@ namespace CoDUO_FoV_Changer
             }
             catch (Exception ex)
             {
-
-                //     Console.WriteLine(" * [" + ex.TargetSite.Name + "] " + ex.Message);
-                if (Log.IsInitialized) Log.WriteLine(" * [" + ex.TargetSite.Name + "] " + ex.Message);
+                AppErrors.Log("Reading " + typeof(T).Name + " from XML", ex);
                 return new T();
             }
         }

@@ -1,5 +1,6 @@
-﻿using CoDUO_FoV_Changer.Util;
-using CurtLog;
+﻿using CoDUO_FoV_Changer.Forms;
+using CoDUO_FoV_Changer.Util;
+using Localization;
 using Microsoft.Win32;
 using StringExtension;
 using System;
@@ -30,6 +31,11 @@ namespace CoDUO_FoV_Changer
             return GetInstance<MainForm>()?.CgFov ?? -1;
         }
 
+        public float GetScaledFov()
+        {
+            return GetInstance<MainForm>()?.ScaledCgFov ?? -1;
+        }
+
         public GameFixesForm()
         {
             InitializeComponent();
@@ -41,18 +47,19 @@ namespace CoDUO_FoV_Changer
             // and then write to the single player configs
             // for both CoD and UO (only if config file already exists).
 
-            // Get the current Field of View from MainForm
-            var fov = GetCurrentFov();
+            // vCoD has no plugin to correct the FOV in-game, so it takes the scaled value no matter which mode is picked.
+            var uoFov = GetCurrentFov();
+            var codFov = GetScaledFov();
 
             // Write desired FOV to cg_fov in both game configs.
 
             await Task.Run(() =>
             {
                 if (GameConfig.ConfigFileExists(GameConfig.GameType.CoDSP))
-                    GameConfig.UpdateConfigValue("cg_fov", fov.ToString(), GameConfig.GameType.CoDSP);
+                    GameConfig.UpdateConfigValue("cg_fov", codFov.ToString(), GameConfig.GameType.CoDSP);
 
                 if (GameConfig.ConfigFileExists(GameConfig.GameType.CoDUOSP))
-                    GameConfig.UpdateConfigValue("cg_fov", fov.ToString(), GameConfig.GameType.CoDUOSP);
+                    GameConfig.UpdateConfigValue("cg_fov", uoFov.ToString(), GameConfig.GameType.CoDUOSP);
             });
 
             // Update FOV labels to reflect changes.
@@ -171,8 +178,7 @@ namespace CoDUO_FoV_Changer
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine(ex.ToString());
-                    Log.WriteLine(ex.ToString());
+                    AppErrors.Log($"Writing the DPI fix compatibility flags for {exe}", ex);
                 }
 
             }
@@ -206,13 +212,49 @@ namespace CoDUO_FoV_Changer
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine(ex.ToString());
-                    Log.WriteLine(ex.ToString());
+                    AppErrors.Log($"Removing the DPI fix compatibility flags for {exe}", ex);
                 }
 
             }
 
             ShowChangesCheckBoxAndLabel(TimeSpan.FromSeconds(2));
+        }
+
+        private void uninstallYapButton_Click(object sender, EventArgs e)
+        {
+            var settings = Settings.Instance;
+
+            // Someone else's plugin, or one from before this app installed it: not ours to delete.
+            if (!settings.YAPInstalledByApp)
+            {
+                LocalizedMessageBox.ShowInfo(StringKeys.InfoYAPNotInstalledByApp);
+                return;
+            }
+
+            if (LocalizedMessageBox.ShowConfirm(StringKeys.ConfirmUninstallYAP) != DialogResult.Yes)
+                return;
+
+            var result = YAPDeployer.Uninstall(settings.BaseGamePath);
+
+            if (result != YAPResult.Ok)
+            {
+                var mainForm = GetInstance<MainForm>();
+
+                if (result == YAPResult.AccessDenied && mainForm != null)
+                    mainForm.OfferElevationForGameFolder();
+                else
+                    LocalizedMessageBox.ShowError(StringKeys.ErrorYAPUninstallFailed);
+
+                return;
+            }
+
+            // The FoV/ADS modes need the plugin, so drop back to the mode the app handles on its own.
+            settings.WidescreenMode = WidescreenMode.FovOnly;
+
+            // Both forms live on the UI thread. Without this the radios keep showing the removed mode for the rest of the session.
+            GetInstance<MainForm>()?.SyncWidescreenRadios();
+
+            LocalizedMessageBox.ShowInfo(StringKeys.InfoYAPUninstallDone);
         }
 
         private void GameFixesForm_FormClosing(object sender, FormClosingEventArgs e)

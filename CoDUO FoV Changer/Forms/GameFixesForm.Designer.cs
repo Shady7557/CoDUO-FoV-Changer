@@ -47,6 +47,7 @@
             this.otherSolutionLbl = new System.Windows.Forms.Label();
             this.pcGamingInfoLbl = new System.Windows.Forms.Label();
             this.pcGamingWikiLinkLbl = new System.Windows.Forms.LinkLabel();
+            this.uninstallYapButton = new System.Windows.Forms.Button();
             ((System.ComponentModel.ISupportInitialize)(this.greenCheckPb)).BeginInit();
             this.SuspendLayout();
             // 
@@ -253,12 +254,26 @@
             this.pcGamingWikiLinkLbl.Text = "Call of Duty - PCGamingWiki";
             this.pcGamingWikiLinkLbl.LinkClicked += new System.Windows.Forms.LinkLabelLinkClickedEventHandler(this.linkLabel1_LinkClicked);
             // 
+            // uninstallYapButton
+            // 
+            this.uninstallYapButton.BackColor = System.Drawing.Color.DarkGray;
+            this.uninstallYapButton.Font = new System.Drawing.Font("Consolas", 9F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.uninstallYapButton.ForeColor = System.Drawing.Color.Black;
+            this.uninstallYapButton.Location = new System.Drawing.Point(12, 300);
+            this.uninstallYapButton.Name = "uninstallYapButton";
+            this.uninstallYapButton.Size = new System.Drawing.Size(356, 40);
+            this.uninstallYapButton.TabIndex = 18;
+            this.uninstallYapButton.Text = "Remove widescreen plugin";
+            this.uninstallYapButton.UseVisualStyleBackColor = false;
+            this.uninstallYapButton.Click += new System.EventHandler(this.uninstallYapButton_Click);
+            // 
             // GameFixesForm
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.BackColor = System.Drawing.Color.DimGray;
             this.ClientSize = new System.Drawing.Size(836, 408);
+            this.Controls.Add(this.uninstallYapButton);
             this.Controls.Add(this.pcGamingWikiLinkLbl);
             this.Controls.Add(this.pcGamingInfoLbl);
             this.Controls.Add(this.otherSolutionLbl);
@@ -311,5 +326,6 @@
         private System.Windows.Forms.Label otherSolutionLbl;
         private System.Windows.Forms.Label pcGamingInfoLbl;
         private System.Windows.Forms.LinkLabel pcGamingWikiLinkLbl;
+        private System.Windows.Forms.Button uninstallYapButton;
     }
 }

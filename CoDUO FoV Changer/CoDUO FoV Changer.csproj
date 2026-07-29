@@ -57,7 +57,6 @@
     </Reference>
     <Reference Include="System" />
     <Reference Include="System.Core" />
-    <Reference Include="System.Management" />
     <Reference Include="System.Numerics" />
     <Reference Include="System.Runtime.Serialization" />
     <Reference Include="System.Xml.Linq" />
@@ -66,6 +65,8 @@
     <Reference Include="System.Data" />
     <Reference Include="System.Deployment" />
     <Reference Include="System.Drawing" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xml" />
@@ -90,8 +91,10 @@
     <Compile Include="Localization\StringKeys.cs" />
     <Compile Include="Localization\ControlStates.cs" />
     <Compile Include="UserAgent.cs" />
+    <Compile Include="Util\AppErrors.cs" />
     <Compile Include="Util\EmergencyLogger.cs" />
     <Compile Include="Util\FovCalculator.cs" />
+    <Compile Include="Util\GameWindowFixer.cs" />
     <Compile Include="Util\RModeToResolutionMapping.cs" />
     <Compile Include="Util\StringExtensions.cs" />
     <Compile Include="Util\BitmapExtensions.cs" />
@@ -187,6 +190,7 @@
     <Compile Include="Util\ScreenUtil.cs" />
     <Compile Include="Util\StringBuilderCache.cs" />
     <Compile Include="Util\TimeCachedValue.cs" />
+    <Compile Include="Util\YAPDeployer.cs" />
     <EmbeddedResource Include="Forms\AboutForm.resx">
       <DependentUpon>AboutForm.cs</DependentUpon>
       <SubType>Designer</SubType>
@@ -250,6 +254,8 @@
     <None Include="Resources\discord_500x.png" />
     <None Include="Resources\Mover.exe" />
     <EmbeddedResource Include="Resources\CurtLog.dll" />
+    <EmbeddedResource Include="Resources\YAPPayload.zip" />
+    <None Include="Resources\YAPPayload.README.txt" />
     <None Include="Resources\empty_key_big_3.png" />
     <None Include="Resources\CoD1.png" />
     <None Include="Resources\CoDUO.png" />
