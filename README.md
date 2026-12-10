@@ -38,6 +38,17 @@ Official Download Link can be found under [Releases](https://github.com/Shady755
 Lastly, if you enjoy Call of Duty: United Offensive's multiplayer, you may be interested in my map archive. This map archive contains hundreds of custom, user-made maps. Many of these are now very hard to find online and a centralized repository for these maps is increasingly necessary. Find it here:
 [CoDUO Map Archive](https://github.com/Shady7557/CoDUO-Map-Archive)
 
+# Linux / SteamOS / Bazzite (Proton & Wine)
+CoDUO FoV Changer also works on Linux using **Proton** (Steam, Bazzite, SteamOS / Steam Deck) as well as **Lutris**, **Heroic Games Launcher**, **Bottles**, and **standalone Wine**.
+
+- **Steam on Bazzite / SteamOS / Linux (Recommended):** Place [`steam-launch.sh`](steam-launch.sh) next to `CoDUO FoV Changer.exe` (or build from source), run `chmod +x steam-launch.sh`, and set your Steam Launch Options to:
+  ```bash
+  "/path/to/steam-launch.sh" %command%
+  ```
+- **Manual Protontricks / Wine / Building from Source:** Use [`run-linux.sh`](run-linux.sh).
+
+For full setup instructions (including Flatpak Steam, Lutris, Heroic, Bottles, standalone Wine, building from source, and troubleshooting), see **[LINUX.md](LINUX.md)**.
+
 # License
 ```
            DO WHAT THE FUCK YOU WANT TO PUBLIC LICENSE
